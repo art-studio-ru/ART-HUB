@@ -27,8 +27,12 @@ local function create(class, props, parent)
 	return obj
 end
 
+local cornerObjects = {}
 local function round(obj, radius)
-	return create("UICorner", {CornerRadius = UDim.new(0, radius or 12)}, obj)
+	local r = radius or 12
+	local c = create("UICorner", {CornerRadius = UDim.new(0, r)}, obj)
+	table.insert(cornerObjects, {corner = c, base = r})
+	return c
 end
 
 local function stroke(obj, color, transparency, thickness)
@@ -121,6 +125,7 @@ local translations = {
 		playerList="Players on server", noPlayers="No other players",
 		spectating="Spectating: %s",
 		appearance="APPEARANCE", theme="Theme", language="Language",
+		cornerRadius="Corner radius",
 		on="ON", off="OFF", reset="RESET", interface="Interface scale",
 		espEnabled="Enable ESP", espPlayers="Players", espNPCs="NPCs",
 		espFill="Fill opacity", espOutline="Outline opacity",
@@ -150,6 +155,7 @@ local translations = {
 		playerList="Игроки на сервере", noPlayers="Других игроков нет",
 		spectating="Наблюдаем за: %s",
 		appearance="ОФОРМЛЕНИЕ", theme="Тема", language="Язык",
+		cornerRadius="Закругление углов",
 		on="ВКЛ", off="ВЫКЛ", reset="СБРОС", interface="Размер интерфейса",
 		espEnabled="Включить ESP", espPlayers="Игроки", espNPCs="NPC",
 		espFill="Непрозрачность заливки", espOutline="Непрозрачность контура",
@@ -168,7 +174,7 @@ local translations = {
 }
 
 local state = {
-	language="Russian", theme="Electric", scale=0.82,
+	language="Russian", theme="Electric", scale=0.82, cornerRadius=12,
 	speed=16, jump=50, flySpeed=80, flying=false, noclip=false,
 	infJump=false, infJumpMode="Tap", antiAfk=false,
 	fov=70, freeCam=false, freeCamSpeed=55,
@@ -187,7 +193,6 @@ local function tr(key, ...)
 	return text
 end
 
--- Плоские минималистичные темы без градиентных заливок
 local themes = {
 	Electric={"111318","171A22","212632","4CC9F0","6C8EFF"},
 	SunsetWave={"161217","201922","2C2230","FF6B6B","FF9E7D"},
@@ -230,13 +235,14 @@ local gui = create("ScreenGui", {
 
 local uiScale = create("UIScale", {Scale=state.scale}, gui)
 
--- === УВЕДОМЛЕНИЯ ===
+-- === УВЕДОМЛЕНИЯ (ЧИСТЫЙ МИНИМАЛИЗМ) ===
 local notifHolder = create("Frame", {
 	Name="Notifications",
 	AnchorPoint=Vector2.new(1, 0),
 	Position=UDim2.new(1, -18, 0, 68),
-	Size=UDim2.new(0, 310, 1, -86),
+	Size=UDim2.new(0, 320, 0, 260),
 	BackgroundTransparency=1,
+	ClipsDescendants=false,
 	ZIndex=120
 }, gui)
 
@@ -253,49 +259,81 @@ local function notify(title, duration)
 	notifOrder += 1
 
 	local wrapper = create("Frame", {
-		Size=UDim2.new(1, 0, 0, 48),
+		Size=UDim2.new(1, 0, 0, 46),
 		BackgroundTransparency=1,
 		LayoutOrder=notifOrder,
 		ZIndex=120
 	}, notifHolder)
 
 	local card = create("Frame", {
+		AnchorPoint=Vector2.new(1, 0),
+		Position=UDim2.new(1, 48, 0, 0),
 		Size=UDim2.new(1, 0, 1, 0),
-		Position=UDim2.new(1.2, 0, 0, 0),
 		BackgroundColor3=colors.panel,
+		BackgroundTransparency=1,
 		BorderSizePixel=0,
 		ClipsDescendants=true,
 		ZIndex=121
 	}, wrapper)
-	round(card, 12)
-	local cardStroke = stroke(card, colors.border, 0.45, 1)
+	round(card, 10)
+	local cardStroke = stroke(card, colors.border, 1, 1)
+
+	local accentLine = create("Frame", {
+		Size=UDim2.new(0, 3, 1, 0),
+		BackgroundColor3=colors.accent,
+		BorderSizePixel=0,
+		ZIndex=122
+	}, card)
+
+	local label = create("TextLabel", {
+		Position=UDim2.fromOffset(14, 0),
+		Size=UDim2.new(1, -24, 1, 0),
+		BackgroundTransparency=1,
+		Text=tostring(title),
+		TextColor3=colors.text,
+		TextTransparency=1,
+		Font=Enum.Font.GothamMedium,
+		TextSize=12,
+		TextXAlignment=Enum.TextXAlignment.Left,
+		TextTruncate=Enum.TextTruncate.AtEnd,
+		ZIndex=122
+	}, card)
+
+	local progressBg = create("Frame", {
+		AnchorPoint=Vector2.new(0, 1),
+		Position=UDim2.new(0, 0, 1, 0),
+		Size=UDim2.new(1, 0, 0, 2),
+		BackgroundColor3=colors.card,
+		BackgroundTransparency=0.5,
+		BorderSizePixel=0,
+		ZIndex=122
+	}, card)
+
+	local progressFill = create("Frame", {
+		Size=UDim2.new(1, 0, 1, 0),
+		BackgroundColor3=colors.accent,
+		BorderSizePixel=0,
+		ZIndex=123
+	}, progressBg)
+
 	registerTheme(card, function(c)
 		tween(card, 0.22, {BackgroundColor3 = c.panel})
 		tween(cardStroke, 0.22, {Color = c.border})
+		accentLine.BackgroundColor3 = c.accent
+		progressBg.BackgroundColor3 = c.card
+		progressFill.BackgroundColor3 = c.accent
 	end)
 
-	local barFill = create("Frame", {
-		AnchorPoint=Vector2.new(0, 1), Position=UDim2.new(0, 0, 1, 0),
-		Size=UDim2.new(1, 0, 0, 2), BackgroundColor3=colors.accent,
-		BorderSizePixel=0, ZIndex=122
-	}, card)
-	registerTheme(barFill, function(c) barFill.BackgroundColor3 = c.accent end)
-
-	create("TextLabel", {
-		Position=UDim2.fromOffset(14, 0), Size=UDim2.new(1, -28, 1, -2),
-		BackgroundTransparency=1, Text=tostring(title),
-		TextColor3=colors.text, Font=Enum.Font.GothamMedium,
-		TextSize=12, TextXAlignment=Enum.TextXAlignment.Left,
-		TextTruncate=Enum.TextTruncate.AtEnd, ZIndex=122
-	}, card)
-
-	tween(card, 0.34, {Position=UDim2.new(0, 0, 0, 0)}, Enum.EasingStyle.Quint)
-	tween(barFill, duration, {Size=UDim2.new(0, 0, 1, 0)}, Enum.EasingStyle.Linear)
+	tween(card, 0.32, {Position=UDim2.new(1, 0, 0, 0), BackgroundTransparency=0.04}, Enum.EasingStyle.Quint)
+	tween(cardStroke, 0.32, {Transparency=0.45})
+	tween(label, 0.28, {TextTransparency=0})
+	tween(progressFill, duration, {Size=UDim2.new(0, 0, 1, 0)}, Enum.EasingStyle.Linear)
 
 	task.delay(duration, function()
 		if not wrapper or not wrapper.Parent then return end
+		tween(card, 0.24, {Position=UDim2.new(1, 48, 0, 0), BackgroundTransparency=1}, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
 		tween(cardStroke, 0.2, {Transparency=1})
-		local out = tween(card, 0.28, {Position=UDim2.new(1.2, 0, 0, 0)}, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+		local out = tween(label, 0.18, {TextTransparency=1})
 		if out then
 			out.Completed:Connect(function()
 				if wrapper and wrapper.Parent then wrapper:Destroy() end
@@ -304,7 +342,7 @@ local function notify(title, duration)
 	end)
 end
 
--- === ГЛАВНОЕ ОКНО (МИНИМАЛИЗМ БЕЗ ГРАДИЕНТА) ===
+-- === ГЛАВНОЕ ОКНО ===
 local main = create("Frame", {
 	Name="Main",
 	AnchorPoint=Vector2.new(0.5, 0.5),
@@ -925,7 +963,7 @@ local cameraSection = section(visualsPage, "camera")
 
 local function applyFOV(v)
 	local cam = workspace.CurrentCamera
-	if cam then cam.FieldOfView = v end
+	if cam then cam.FieldOfView = math.clamp(v, 30, 120) end
 end
 bindSlider(cameraSection, "fov", {default=70, min=30, max=120, onChange=applyFOV})
 bindSlider(cameraSection, "freeCamSpeed", {default=55, min=10, max=250})
@@ -995,27 +1033,33 @@ local function startFreeCam()
 		end
 
 		local rotCF = CFrame.fromEulerAnglesYXZ(freeCamPitch, freeCamYaw, 0)
-		local forward = Vector3.new(rotCF.LookVector.X, 0, rotCF.LookVector.Z)
-		forward = forward.Magnitude > 0.001 and forward.Unit or Vector3.new(0, 0, -1)
-		local right = Vector3.new(rotCF.RightVector.X, 0, rotCF.RightVector.Z)
-		right = right.Magnitude > 0.001 and right.Unit or Vector3.new(1, 0, 0)
+		local camLook = rotCF.LookVector
+		local camRight = rotCF.RightVector
 
-		local move = Vector3.zero
 		local h = getHumanoid()
-		if h then move = h.MoveDirection end
+		local move = h and h.MoveDirection or Vector3.zero
+		local flatLook = Vector3.new(camLook.X, 0, camLook.Z)
+		flatLook = flatLook.Magnitude > 0.001 and flatLook.Unit or Vector3.new(0, 0, -1)
+		local refCF = CFrame.lookAt(Vector3.zero, flatLook, Vector3.yAxis)
+		local localMove = refCF:VectorToObjectSpace(move)
+
+		local forwardAmt = -localMove.Z
+		local rightAmt = localMove.X
+		if UserInputService:IsKeyDown(Enum.KeyCode.W) or UserInputService:IsKeyDown(Enum.KeyCode.Up) then forwardAmt = 1 end
+		if UserInputService:IsKeyDown(Enum.KeyCode.S) or UserInputService:IsKeyDown(Enum.KeyCode.Down) then forwardAmt = -1 end
+		if UserInputService:IsKeyDown(Enum.KeyCode.D) or UserInputService:IsKeyDown(Enum.KeyCode.Right) then rightAmt = 1 end
+		if UserInputService:IsKeyDown(Enum.KeyCode.A) or UserInputService:IsKeyDown(Enum.KeyCode.Left) then rightAmt = -1 end
 
 		local vert = 0
 		if UserInputService:IsKeyDown(Enum.KeyCode.E) or UserInputService:IsKeyDown(Enum.KeyCode.Space) then vert += 1 end
 		if UserInputService:IsKeyDown(Enum.KeyCode.Q) or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then vert -= 1 end
 
-		local root = getRoot()
-		local localMove = root and root.CFrame:VectorToObjectSpace(move) or Vector3.zero
-		local dir = forward * (-localMove.Z) + right * localMove.X + Vector3.new(0, vert, 0)
+		local dir = camLook * forwardAmt + camRight * rightAmt + Vector3.yAxis * vert
 		if dir.Magnitude > 1 then dir = dir.Unit end
 
 		freeCamPos += dir * state.freeCamSpeed * math.max(dt, 0)
 		local targetCF = CFrame.new(freeCamPos) * rotCF
-		camera.CFrame = camera.CFrame:Lerp(targetCF, 1 - math.exp(-16 * math.max(dt, 0)))
+		camera.CFrame = camera.CFrame:Lerp(targetCF, 1 - math.exp(-18 * math.max(dt, 0)))
 	end)
 	return true
 end
@@ -1124,12 +1168,17 @@ RunService.RenderStepped:Connect(function()
 			cam.CameraType = Enum.CameraType.Custom
 			cam.CameraSubject = hum
 		end
-	elseif not state.freeCam and cam.FieldOfView ~= state.fov then
+	end
+	if math.abs(cam.FieldOfView - state.fov) > 0.05 then
 		cam.FieldOfView = state.fov
 	end
 end)
 
--- === ESP (РОВНАЯ ПАЛИТРА БЕЗ СЪЕЗДА) ===
+workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+	task.defer(function() applyFOV(state.fov) end)
+end)
+
+-- === ESP ===
 local espCard = section(espPage, "esp")
 keyedLabel(espCard, "espDescription", 24, false)
 
@@ -1373,6 +1422,19 @@ end
 bindState("language", "Russian", {validate=function(v) return v=="Russian" or v=="English" end, apply=refreshLanguage})
 languageButton.MouseButton1Click:Connect(function() state.language = state.language == "Russian" and "English" or "Russian"; refreshLanguage(); triggerAutoSave() end)
 
+local function applyCornerRadius(px)
+	px = math.clamp(math.floor(px + 0.5), 0, 24)
+	state.cornerRadius = px
+	local ratio = px / 12
+	for _, item in ipairs(cornerObjects) do
+		local c = item.corner
+		if c and c.Parent then
+			local target = (item.base >= 20) and item.base or math.clamp(math.floor(item.base * ratio + 0.5), 0, 24)
+			c.CornerRadius = UDim.new(0, target)
+		end
+	end
+end
+
 local scaleSection = section(settingsPage, "interface")
 local function fitScale()
 	local cam = workspace.CurrentCamera
@@ -1382,6 +1444,7 @@ local function fitScale()
 	uiScale.Scale = math.clamp(math.min(state.scale, (vp.X - 40) / 820, (vp.Y - 60) / 530), 0.35, maxScale)
 end
 bindSlider(scaleSection, "interface", {default=82, min=40, max=100, onChange=function(v) state.scale = v / 100; fitScale() end})
+bindSlider(scaleSection, "cornerRadius", {default=12, min=0, max=24, onChange=applyCornerRadius})
 
 -- === CONFIGS ===
 local function captureConfig()
@@ -1431,15 +1494,18 @@ table.insert(textObjects, {object=configNameBox, key="configName"})
 local configList = create("Frame", {Size=UDim2.new(1, 0, 0, 0), AutomaticSize=Enum.AutomaticSize.Y, BackgroundTransparency=1}, configSection)
 create("UIListLayout", {Padding=UDim.new(0, 6), SortOrder=Enum.SortOrder.LayoutOrder}, configList)
 
+local refreshConfigList
+
 local function applyConfig(data, name, showNotif)
 	if type(data) ~= "table" then return end
 	if showNotif then notify(tr("notifLoadingConfig", name or selectedConfig), 1.4) end
 	for k, entry in pairs(configSchema) do if k ~= "freeCam" and data[k] ~= nil then pcall(entry.set, data[k]) end end
-	syncPaletteUI(); refreshESP(); updateTheme(); refreshLanguage(); fitScale()
+	syncPaletteUI(); refreshESP(); updateTheme(); refreshLanguage(); fitScale(); applyCornerRadius(state.cornerRadius)
+	if refreshConfigList then refreshConfigList() end
 	if showNotif then task.delay(0.3, function() notify(tr("notifConfigLoaded", name or selectedConfig), 2.0) end) end
 end
 
-local function refreshConfigList()
+refreshConfigList = function()
 	for _, child in ipairs(configList:GetChildren()) do if child:IsA("TextButton") then child:Destroy() end end
 	local names = {}; for k in pairs(configs) do table.insert(names, k) end; table.sort(names)
 	for i, name in ipairs(names) do
@@ -1481,11 +1547,15 @@ cfgBtn("deleteConfig", function()
 	refreshConfigList(); saveConfigsToDisk(); notify(tr("notifConfigDeleted", del), 1.8)
 end)
 
-makeToggle(configSection, "saveConfig", function(e) autoSaveEnabled = e; saveConfigsToDisk() end, autoSaveEnabled)
-makeToggle(configSection, "loadConfig", function(e) autoLoadEnabled = e; saveConfigsToDisk() end, autoLoadEnabled)
+local autoSaveToggle = makeToggle(configSection, "saveConfig", function(e) autoSaveEnabled = e; saveConfigsToDisk() end, autoSaveEnabled)
+local autoLoadToggle = makeToggle(configSection, "loadConfig", function(e) autoLoadEnabled = e; saveConfigsToDisk() end, autoLoadEnabled)
 
 refreshConfigList()
-if autoLoadEnabled and configs[selectedConfig] then pcall(applyConfig, configs[selectedConfig], selectedConfig, false) end
+if autoLoadEnabled and configs[selectedConfig] then
+	pcall(applyConfig, configs[selectedConfig], selectedConfig, false)
+	autoSaveToggle.Set(autoSaveEnabled)
+	autoLoadToggle.Set(autoLoadEnabled)
+end
 
 -- === DRAG & ЛАУНЧЕР ===
 do
@@ -1560,6 +1630,7 @@ switchPage("Player")
 updateTheme()
 refreshLanguage()
 syncPaletteUI()
+applyCornerRadius(state.cornerRadius)
 applyFOV(state.fov)
 fitScale()
 tween(mainScale, 0.38, {Scale = 1}, Enum.EasingStyle.Quint)
