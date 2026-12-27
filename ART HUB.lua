@@ -1174,4 +1174,4 @@ end)
 switchPage("Player"); updateTheme(); refreshLanguage(); syncPaletteUI(); applyFOV(state.fov); fitScale()
 tween(mainScale, 0.36, {Scale = 1}, Enum.EasingStyle.Quint)
 if workspace.CurrentCamera then workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitScale) end
-print("ART HUB loaded successfully")
+print("ART HUB loaded successfully
