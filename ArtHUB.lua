@@ -32,10 +32,14 @@ local function stroke(obj, color, transparency)
     }, obj)
 end
 
-local function tween(obj, duration, props)
+local function tween(obj, duration, props, style, dir)
     local t = TweenService:Create(
         obj,
-        TweenInfo.new(duration, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
+        TweenInfo.new(
+            duration,
+            style or Enum.EasingStyle.Quart,
+            dir or Enum.EasingDirection.Out
+        ),
         props
     )
     t:Play()
@@ -70,6 +74,11 @@ local translations = {
         loadConfig="AUTOLOAD",
         deleteConfig="DELETE CONFIG",
         selectConfig="Select config",
+        notifLoadingConfig="Loading config: %s",
+        notifConfigLoaded="Config loaded: %s",
+        notifConfigSaved="Config saved: %s",
+        notifConfigCreated="Config created: %s",
+        notifConfigDeleted="Config deleted: %s",
     },
     Russian = {
         player="ИГРОК", esp="ESP", settings="НАСТРОЙКИ",
@@ -93,6 +102,11 @@ local translations = {
         loadConfig="АВТОЗАГРУЗКА",
         deleteConfig="УДАЛИТЬ КОНФИГ",
         selectConfig="Выбрать конфиг",
+        notifLoadingConfig="Загрузка конфига: %s",
+        notifConfigLoaded="Конфиг загружен: %s",
+        notifConfigSaved="Конфиг сохранён: %s",
+        notifConfigCreated="Конфиг создан: %s",
+        notifConfigDeleted="Конфиг удалён: %s",
     }
 }
 
@@ -105,8 +119,12 @@ local state = {
     espOutlineColor=Color3.fromRGB(255,255,255)
 }
 
-local function tr(key)
-    return translations[state.language][key] or key
+local function tr(key, ...)
+    local text = translations[state.language][key] or key
+    if select("#", ...) > 0 then
+        return string.format(text, ...)
+    end
+    return text
 end
 
 local themes = {
@@ -155,6 +173,81 @@ local gui = create("ScreenGui", {
 }, playerGui)
 
 local uiScale = create("UIScale", {Scale=state.scale}, gui)
+
+-- === СИСТЕМА УВЕДОМЛЕНИЙ С АНИМАЦИЕЙ ===
+local notifHolder = create("Frame", {
+    Name = "Notifications",
+    AnchorPoint = Vector2.new(1, 1),
+    Position = UDim2.new(1, -20, 1, -20),
+    Size = UDim2.new(0, 320, 0, 260),
+    BackgroundTransparency = 1,
+    ZIndex = 100
+}, gui)
+
+create("UIListLayout", {
+    Padding = UDim.new(0, 10),
+    VerticalAlignment = Enum.VerticalAlignment.Bottom,
+    SortOrder = Enum.SortOrder.LayoutOrder
+}, notifHolder)
+
+local notifOrder = 0
+local function notify(title, duration)
+    duration = duration or 2.2
+    notifOrder += 1
+
+    local card = create("Frame", {
+        Size = UDim2.new(1, 0, 0, 56),
+        Position = UDim2.new(1.25, 0, 0, 0),
+        BackgroundColor3 = colors.panel,
+        BorderSizePixel = 0,
+        LayoutOrder = notifOrder,
+        ClipsDescendants = true,
+        ZIndex = 101
+    }, notifHolder)
+    round(card, 13)
+    local cardStroke = stroke(card, colors.accent, 0.25)
+
+    local barBg = create("Frame", {
+        AnchorPoint = Vector2.new(0, 1),
+        Position = UDim2.new(0, 0, 1, 0),
+        Size = UDim2.new(1, 0, 0, 3),
+        BackgroundColor3 = colors.card,
+        BorderSizePixel = 0,
+        ZIndex = 102
+    }, card)
+
+    local barFill = create("Frame", {
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundColor3 = colors.accent,
+        BorderSizePixel = 0,
+        ZIndex = 103
+    }, barBg)
+
+    create("TextLabel", {
+        Position = UDim2.fromOffset(14, 0),
+        Size = UDim2.new(1, -28, 1, -3),
+        BackgroundTransparency = 1,
+        Text = title,
+        TextColor3 = colors.text,
+        Font = Enum.Font.GothamBold,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 102
+    }, card)
+
+    tween(card, 0.28, {Position = UDim2.new(0, 0, 0, 0)})
+    tween(barFill, duration, {Size = UDim2.new(0, 0, 1, 0)}, Enum.EasingStyle.Linear)
+
+    task.delay(duration, function()
+        if not card or not card.Parent then return end
+        tween(cardStroke, 0.2, {Transparency = 1})
+        local out = tween(card, 0.24, {Position = UDim2.new(1.25, 0, 0, 0)})
+        out.Completed:Connect(function()
+            if card and card.Parent then card:Destroy() end
+        end)
+    end)
+end
 
 local main = create("Frame", {
     Name="Main", AnchorPoint=Vector2.new(0.5,0.5),
@@ -306,7 +399,6 @@ local function section(parent,key)
     return box
 end
 
--- Объявляем хук автосохранения заранее, чтобы его видели слайдеры и переключатели
 local triggerAutoSave = function() end
 
 local activeSlider
@@ -417,6 +509,144 @@ local function makeToggle(parent,key,callback,initial)
     return {Set=function(value) enabled=value; refresh() end}
 end
 
+-- ==========================================
+-- АВТО-РЕГИСТРАЦИЯ ФУНКЦИЙ В КОНФИГАХ
+-- ==========================================
+local configSchema = {}
+local configBindings = {}
+
+local function serializeValue(v)
+    if typeof(v) == "Color3" then
+        return {
+            __type = "Color3",
+            r = math.floor(v.R * 255 + 0.5),
+            g = math.floor(v.G * 255 + 0.5),
+            b = math.floor(v.B * 255 + 0.5)
+        }
+    end
+    if type(v) == "table" then
+        local copy = {}
+        for k, item in pairs(v) do
+            copy[k] = serializeValue(item)
+        end
+        return copy
+    end
+    return v
+end
+
+local function deserializeValue(v, fallback)
+    if type(v) == "table" and v.__type == "Color3" then
+        return Color3.fromRGB(v.r or 255, v.g or 255, v.b or 255)
+    end
+    if type(fallback) == "number" and type(v) == "number" then
+        return v
+    end
+    if type(fallback) == "boolean" and type(v) == "boolean" then
+        return v
+    end
+    if type(fallback) == "string" and type(v) == "string" then
+        return v
+    end
+    if type(fallback) == "table" and type(v) == "table" then
+        return v
+    end
+    return fallback
+end
+
+local function bindState(key, defaultValue, opts)
+    opts = opts or {}
+    if state[key] == nil then
+        state[key] = defaultValue
+    end
+
+    configSchema[key] = {
+        get = function()
+            if opts.get then
+                return serializeValue(opts.get())
+            end
+            return serializeValue(state[key])
+        end,
+        set = function(rawValue)
+            local val = deserializeValue(rawValue, defaultValue)
+            if opts.validate and not opts.validate(val) then
+                return false
+            end
+            if opts.clampMin and opts.clampMax and type(val) == "number" then
+                val = math.clamp(val, opts.clampMin, opts.clampMax)
+            end
+            state[key] = val
+            if opts.apply then
+                opts.apply(val)
+            end
+            local binding = configBindings[key]
+            if binding and binding.setUI then
+                binding.setUI(val)
+            end
+            return true
+        end
+    }
+end
+
+local function bindToggle(parent, key, opts)
+    opts = opts or {}
+    local defaultVal = opts.default == true
+    bindState(key, defaultVal, {
+        validate = function(v) return type(v) == "boolean" end,
+        apply = opts.onChange
+    })
+
+    local ctrl = makeToggle(parent, key, function(enabled)
+        state[key] = enabled
+        if opts.onChange then
+            opts.onChange(enabled)
+        end
+        if opts.autoSave ~= false then
+            triggerAutoSave()
+        end
+    end, state[key])
+
+    configBindings[key] = {
+        setUI = function(val)
+            ctrl.Set(val == true)
+        end
+    }
+    return ctrl
+end
+
+local function bindSlider(parent, key, opts)
+    opts = opts or {}
+    local minVal = opts.min or 0
+    local maxVal = opts.max or 500
+    local defaultVal = opts.default or minVal
+
+    bindState(key, defaultVal, {
+        clampMin = minVal,
+        clampMax = maxVal,
+        apply = opts.onChange
+    })
+
+    local ctrl = makeSlider(
+        parent,
+        key,
+        function() return state[key] end,
+        function(v)
+            state[key] = math.clamp(v, minVal, maxVal)
+            if opts.onChange then
+                opts.onChange(state[key])
+            end
+        end,
+        defaultVal,
+        maxVal
+    )
+
+    configBindings[key] = {
+        setUI = function(val)
+            ctrl.Set(math.clamp(val, minVal, maxVal))
+        end
+    }
+    return ctrl
+end
+
 -- PLAYER PAGE
 local movement=section(playerPage,"movement")
 local function getHumanoid()
@@ -428,21 +658,25 @@ local function getRoot()
     return char and char:FindFirstChild("HumanoidRootPart")
 end
 
-local speedSlider = makeSlider(movement,"speed",function() return state.speed end,function(v)
-    state.speed=v
-    local h=getHumanoid()
-    if h and not state.flying then h.WalkSpeed=v end
-end,16,500)
+bindSlider(movement, "speed", {
+    default = 16, min = 0, max = 500,
+    onChange = function(v)
+        local h = getHumanoid()
+        if h and not state.flying then h.WalkSpeed = v end
+    end
+})
 
-local jumpSlider = makeSlider(movement,"jump",function() return state.jump end,function(v)
-    state.jump=v
-    local h=getHumanoid()
-    if h and not state.flying then h.UseJumpPower=true; h.JumpPower=v end
-end,50,500)
+bindSlider(movement, "jump", {
+    default = 50, min = 0, max = 500,
+    onChange = function(v)
+        local h = getHumanoid()
+        if h and not state.flying then h.UseJumpPower = true; h.JumpPower = v end
+    end
+})
 
-local flySpeedSlider = makeSlider(movement,"flyspeed",function() return state.flySpeed end,function(v)
-    state.flySpeed=v
-end,80,500)
+bindSlider(movement, "flyspeed", {
+    default = 80, min = 0, max = 500
+})
 
 local abilities=section(playerPage,"abilities")
 local flightConnection, flightObjects = nil, {}
@@ -632,37 +866,56 @@ local function refreshESP()
     scanESP()
 end
 
-local espEnabledToggle = makeToggle(espCard,"esp",function(enabled)
-    state.espEnabled=enabled
-    refreshESP()
-    triggerAutoSave()
-end,false)
+bindToggle(espCard, "espEnabled", {
+    default = false,
+    onChange = function() refreshESP() end
+})
 
-local espPlayersToggle = makeToggle(espCard,"espPlayers",function(enabled)
-    state.espPlayers=enabled
-    refreshESP()
-    triggerAutoSave()
-end,true)
+bindToggle(espCard, "espPlayers", {
+    default = true,
+    onChange = function() refreshESP() end
+})
 
-local espNPCsToggle = makeToggle(espCard,"espNPCs",function(enabled)
-    state.espNPCs=enabled
-    refreshESP()
-    triggerAutoSave()
-end,true)
+bindToggle(espCard, "espNPCs", {
+    default = true,
+    onChange = function() refreshESP() end
+})
 
+bindState("espFillTransparency", 0.45, {
+    clampMin = 0, clampMax = 1,
+    apply = function()
+        for model in pairs(espHighlights) do updateHighlight(model) end
+    end
+})
 local espFillSlider = makeSlider(espCard,"espFill",function()
     return math.floor((1-state.espFillTransparency)*100)
 end,function(v)
     state.espFillTransparency=1-v/100
     for model in pairs(espHighlights) do updateHighlight(model) end
 end,55,100)
+configBindings.espFillTransparency = {
+    setUI = function(val)
+        espFillSlider.Set(math.floor((1 - val) * 100))
+    end
+}
 
+bindState("espOutlineTransparency", 0, {
+    clampMin = 0, clampMax = 1,
+    apply = function()
+        for model in pairs(espHighlights) do updateHighlight(model) end
+    end
+})
 local espOutlineSlider = makeSlider(espCard,"espOutline",function()
     return math.floor((1-state.espOutlineTransparency)*100)
 end,function(v)
     state.espOutlineTransparency=1-v/100
     for model in pairs(espHighlights) do updateHighlight(model) end
 end,100,100)
+configBindings.espOutlineTransparency = {
+    setUI = function(val)
+        espOutlineSlider.Set(math.floor((1 - val) * 100))
+    end
+}
 
 keyedLabel(espCard,"espColors",22,true).TextColor3=colors.muted
 local colorGrid=create("Frame",{
@@ -687,6 +940,13 @@ local function refreshESPColorStrokes()
         end
     end
 end
+
+bindState("espColor", Color3.fromRGB(0, 170, 255), {
+    apply = function()
+        for model in pairs(espHighlights) do updateHighlight(model) end
+        refreshESPColorStrokes()
+    end
+})
 
 for index,option in ipairs(espColorOptions) do
     local name,color=option[1],option[2]
@@ -718,6 +978,14 @@ local espRainbowToggle = makeToggle(espCard,"espRainbow",function(enabled)
     setRainbowState(enabled)
     triggerAutoSave()
 end,false)
+
+bindState("espRainbow", false, {
+    get = function() return rainbowEnabled end,
+    apply = function(enabled)
+        espRainbowToggle.Set(enabled == true)
+        setRainbowState(enabled == true)
+    end
+})
 
 workspace.DescendantAdded:Connect(function(object)
     if object:IsA("Humanoid") then
@@ -841,6 +1109,11 @@ local function updateTheme()
     updateSnow()
 end
 
+bindState("theme", "Midnight", {
+    validate = function(v) return type(v) == "string" and themes[v] ~= nil end,
+    apply = function() updateTheme() end
+})
+
 local themeNames={}
 for name in pairs(themes) do table.insert(themeNames,name) end
 table.sort(themeNames)
@@ -910,6 +1183,12 @@ local function refreshLanguage()
     navLabels.Settings.Text=tr("settings")
     languageButton.Text=state.language=="Russian" and "Русский     ▾" or "English     ▾"
 end
+
+bindState("language", "Russian", {
+    validate = function(v) return v == "Russian" or v == "English" end,
+    apply = function() refreshLanguage() end
+})
+
 languageButton.MouseButton1Click:Connect(function()
     state.language=state.language=="Russian" and "English" or "Russian"
     refreshLanguage()
@@ -949,6 +1228,18 @@ local function fitScale()
         0.35,maxScale
     )
 end
+
+bindState("scale", 0.8, {
+    clampMin = 0.4, clampMax = 1,
+    apply = function(v)
+        local alpha = (v - 0.4) / 0.6
+        scaleText.Text = tostring(math.floor(v * 100)) .. "%"
+        scaleFill.Size = UDim2.new(alpha, 0, 1, 0)
+        scaleKnob.Position = UDim2.new(alpha, 0, 0.5, 0)
+        fitScale()
+    end
+})
+
 local function changeScale(x)
     local width=math.max(scaleTrack.AbsoluteSize.X,1)
     local alpha=math.clamp((x-scaleTrack.AbsolutePosition.X)/width,0,1)
@@ -970,25 +1261,11 @@ end)
 -- CONFIGS (С СОХРАНЕНИЕМ МЕЖДУ СЕССИЯМИ)
 -- ==========================================
 local function captureConfig()
-    return {
-        theme = state.theme,
-        language = state.language,
-        scale = state.scale,
-        speed = state.speed,
-        jump = state.jump,
-        flySpeed = state.flySpeed,
-        espEnabled = state.espEnabled,
-        espPlayers = state.espPlayers,
-        espNPCs = state.espNPCs,
-        espFillTransparency = state.espFillTransparency,
-        espOutlineTransparency = state.espOutlineTransparency,
-        espColor = {
-            r = math.floor(state.espColor.R * 255 + 0.5),
-            g = math.floor(state.espColor.G * 255 + 0.5),
-            b = math.floor(state.espColor.B * 255 + 0.5)
-        },
-        espRainbow = rainbowEnabled
-    }
+    local snapshot = {}
+    for key, entry in pairs(configSchema) do
+        snapshot[key] = entry.get()
+    end
+    return snapshot
 end
 
 local configs = {
@@ -1090,71 +1367,25 @@ create("UIListLayout", {
     SortOrder = Enum.SortOrder.LayoutOrder
 }, configList)
 
-local function applyConfig(data)
+local function applyConfig(data, configName, showNotification)
     if type(data) ~= "table" then return end
+    local labelName = configName or selectedConfig
 
-    -- Оформление и интерфейс
-    if themes[data.theme] then state.theme = data.theme end
-    if data.language == "Russian" or data.language == "English" then
-        state.language = data.language
-    end
-    if type(data.scale) == "number" then
-        state.scale = math.clamp(data.scale, 0.4, 1)
+    if showNotification then
+        notify(tr("notifLoadingConfig", labelName), 1.6)
     end
 
-    local alpha = (state.scale - 0.4) / 0.6
-    scaleText.Text = tostring(math.floor(state.scale * 100)) .. "%"
-    scaleFill.Size = UDim2.new(alpha, 0, 1, 0)
-    scaleKnob.Position = UDim2.new(alpha, 0, 0.5, 0)
+    local totalKeys = 0
+    local appliedKeys = 0
 
-    -- Параметры игрока
-    if type(data.speed) == "number" then
-        state.speed = math.clamp(data.speed, 0, 500)
-        speedSlider.Set(state.speed)
-        local h = getHumanoid()
-        if h and not state.flying then h.WalkSpeed = state.speed end
-    end
-    if type(data.jump) == "number" then
-        state.jump = math.clamp(data.jump, 0, 500)
-        jumpSlider.Set(state.jump)
-        local h = getHumanoid()
-        if h and not state.flying then h.UseJumpPower = true; h.JumpPower = state.jump end
-    end
-    if type(data.flySpeed) == "number" then
-        state.flySpeed = math.clamp(data.flySpeed, 0, 500)
-        flySpeedSlider.Set(state.flySpeed)
-    end
-
-    -- Параметры ESP
-    if type(data.espEnabled) == "boolean" then
-        state.espEnabled = data.espEnabled
-        espEnabledToggle.Set(state.espEnabled)
-    end
-    if type(data.espPlayers) == "boolean" then
-        state.espPlayers = data.espPlayers
-        espPlayersToggle.Set(state.espPlayers)
-    end
-    if type(data.espNPCs) == "boolean" then
-        state.espNPCs = data.espNPCs
-        espNPCsToggle.Set(state.espNPCs)
-    end
-    if type(data.espFillTransparency) == "number" then
-        state.espFillTransparency = math.clamp(data.espFillTransparency, 0, 1)
-        espFillSlider.Set(math.floor((1 - state.espFillTransparency) * 100))
-    end
-    if type(data.espOutlineTransparency) == "number" then
-        state.espOutlineTransparency = math.clamp(data.espOutlineTransparency, 0, 1)
-        espOutlineSlider.Set(math.floor((1 - state.espOutlineTransparency) * 100))
-    end
-    if type(data.espColor) == "table"
-        and type(data.espColor.r) == "number"
-        and type(data.espColor.g) == "number"
-        and type(data.espColor.b) == "number" then
-        state.espColor = Color3.fromRGB(data.espColor.r, data.espColor.g, data.espColor.b)
-    end
-    if type(data.espRainbow) == "boolean" then
-        espRainbowToggle.Set(data.espRainbow)
-        setRainbowState(data.espRainbow)
+    for key, entry in pairs(configSchema) do
+        totalKeys += 1
+        if data[key] ~= nil then
+            local ok = entry.set(data[key])
+            if ok ~= false then
+                appliedKeys += 1
+            end
+        end
     end
 
     refreshESPColorStrokes()
@@ -1162,6 +1393,13 @@ local function applyConfig(data)
     updateTheme()
     refreshLanguage()
     fitScale()
+
+    if showNotification then
+        task.delay(0.35, function()
+            local suffix = string.format(" (%d/%d)", appliedKeys, totalKeys)
+            notify(tr("notifConfigLoaded", labelName) .. suffix, 2.2)
+        end)
+    end
 end
 
 local function refreshConfigList()
@@ -1195,6 +1433,7 @@ local function refreshConfigList()
             selectedLabel.Text = name
             refreshConfigList()
             saveConfigsToDisk()
+            applyConfig(configs[name], name, true)
         end)
     end
 end
@@ -1223,6 +1462,7 @@ configButton("createConfig", function()
         selectedLabel.Text = name
         refreshConfigList()
         saveConfigsToDisk()
+        applyConfig(configs[name], name, true)
         return
     end
     configs[name] = captureConfig()
@@ -1231,27 +1471,31 @@ configButton("createConfig", function()
     configNameBox.Text = ""
     refreshConfigList()
     saveConfigsToDisk()
+    notify(tr("notifConfigCreated", name), 2.0)
 end)
 
 configButton("manualSave", function()
     if not configs[selectedConfig] then return end
     configs[selectedConfig] = captureConfig()
     saveConfigsToDisk()
+    notify(tr("notifConfigSaved", selectedConfig), 2.0)
 end)
 
 configButton("manualLoad", function()
     if not configs[selectedConfig] then return end
-    applyConfig(configs[selectedConfig])
+    applyConfig(configs[selectedConfig], selectedConfig, true)
 end)
 
 configButton("deleteConfig", function()
     if selectedConfig == "Default" then return end
     if not configs[selectedConfig] then return end
+    local deletedName = selectedConfig
     configs[selectedConfig] = nil
     selectedConfig = "Default"
     selectedLabel.Text = selectedConfig
     refreshConfigList()
     saveConfigsToDisk()
+    notify(tr("notifConfigDeleted", deletedName), 2.0)
 end)
 
 makeToggle(configSection, "saveConfig", function(enabled)
@@ -1266,7 +1510,7 @@ end, autoLoadEnabled)
 
 refreshConfigList()
 if autoLoadEnabled then
-    applyConfig(configs[selectedConfig])
+    applyConfig(configs[selectedConfig], selectedConfig, true)
 end
 
 -- DRAG WINDOW
