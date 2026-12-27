@@ -40,7 +40,7 @@ local function tween(obj, duration, props, style, dir)
     local t = TweenService:Create(
         obj,
         TweenInfo.new(
-            duration or 0.22,
+            duration or 0.28,
             style or Enum.EasingStyle.Quint,
             dir or Enum.EasingDirection.Out
         ),
@@ -48,6 +48,23 @@ local function tween(obj, duration, props, style, dir)
     )
     t:Play()
     return t
+end
+
+local function addPressBounce(button, pressScale)
+    pressScale = pressScale or 0.94
+    local sc = button:FindFirstChildOfClass("UIScale") or create("UIScale", {Scale = 1}, button)
+    button.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            tween(sc, 0.12, {Scale = pressScale}, Enum.EasingStyle.Quad)
+        end
+    end)
+    button.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            tween(sc, 0.26, {Scale = 1}, Enum.EasingStyle.Back)
+        end
+    end)
 end
 
 -- === ФАЙЛОВАЯ СИСТЕМА ===
@@ -67,6 +84,7 @@ local translations = {
         modeTap="Tap", modeHold="Hold",
         antiAfk="Anti-AFK",
         camera="CAMERA", fov="Field of View", freeCam="Free Cam",
+        freeCamSpeed="Free Cam Speed",
         spectate="Spectate", stopSpectate="Return to self",
         playerList="Players on server", noPlayers="No other players",
         spectating="Spectating: %s",
@@ -95,6 +113,7 @@ local translations = {
         modeTap="Нажатие", modeHold="Удержание",
         antiAfk="Анти-АФК",
         camera="КАМЕРА", fov="Угол обзора (FOV)", freeCam="Свободная камера",
+        freeCamSpeed="Скорость Free Cam",
         spectate="Наблюдение", stopSpectate="Вернуться к себе",
         playerList="Игроки на сервере", noPlayers="Других игроков нет",
         spectating="Наблюдаем за: %s",
@@ -117,10 +136,10 @@ local translations = {
 }
 
 local state = {
-    language="Russian", theme="Midnight", scale=0.8,
+    language="Russian", theme="Electric", scale=0.82,
     speed=16, jump=50, flySpeed=80, flying=false, noclip=false,
     infJump=false, infJumpMode="Tap", antiAfk=false,
-    fov=70, freeCam=false,
+    fov=70, freeCam=false, freeCamSpeed=55,
     espEnabled=false, espPlayers=true, espNPCs=true,
     espFillTransparency=0.45, espOutlineTransparency=0,
     espHue=0.56, espSat=0.85, espVal=1,
@@ -136,35 +155,35 @@ local function tr(key, ...)
     return text
 end
 
+-- Сочные темы с градиентными акцентами
 local themes = {
-    Midnight={"0D1017","151924","22293B","6C8CFF"},
-    Crimson={"160B10","26111B","421B2C","FF4D6D"},
-    Nebula={"0E0B1F","1A1536","2D245C","9D7BFF"},
-    Cyberpunk={"120A1E","221238","3A1D5E","F15BB5"},
-    Aurora={"091918","102B29","194744","4EF2C2"},
-    Emerald={"091712","112B22","1B4737","4ADE80"},
-    Solar={"1A1208","2E1F0E","4D3416","FBBF24"},
-    Frosty={"0B1520","132436","1E3A54","7DD3FC"},
-    Sakura={"1A0E17","2E1829","4D2644","F472B6"},
-    Graphite={"0E1012","181B1F","282D34","CBD5E1"},
-    Christmas={"0A1712","122920","2D1E24","E11D48"}
+    Electric={"121629","1C2340","2B3663","5CE1E6","7B61FF"},
+    SunsetWave={"241224","3B1A33","5C2444","FF7A59","FF3D9A"},
+    MintPulse={"0D2124","13343A","1D4E57","38F9D7","43E97B"},
+    BerryGlow={"1F102B","341847","52246E","E879F9","60A5FA"},
+    AmberRush={"24170D","3B2412","5C3618","FFB703","FB5607"},
+    CobaltSky={"0F1D36","172E54","23457D","38BDF8","818CF8"},
+    CrimsonPop={"241019","3D1727","61213B","FF4D6D","FF9E00"},
+    LimeNeon={"122116","1C3622","2B5434","7CFF6B","00F5D4"},
+    RoyalIris={"171130","271C52","3D2C82","A78BFA","F472B6"},
+    Christmas={"0E241C","173B2D","3B1E2A","FF4D6D","FDE68A"}
 }
 
 local function getColors()
-    local c = themes[state.theme] or themes.Midnight
+    local c = themes[state.theme] or themes.Electric
     return {
         bg=Color3.fromHex(c[1]),
         panel=Color3.fromHex(c[2]),
         card=Color3.fromHex(c[3]),
         accent=Color3.fromHex(c[4]),
-        text=Color3.fromRGB(244,246,255),
-        muted=Color3.fromRGB(148,156,178)
+        accent2=Color3.fromHex(c[5]),
+        text=Color3.fromRGB(248,250,255),
+        muted=Color3.fromRGB(172,182,212)
     }
 end
 
 local colors = getColors()
 
--- Реестр мгновенного обновления темы
 local themeBindings = {}
 local function registerTheme(obj, fn)
     table.insert(themeBindings, {obj = obj, fn = fn})
@@ -209,56 +228,54 @@ local function notify(title, duration)
 
     local card = create("Frame", {
         Size=UDim2.new(1, 0, 1, 0),
-        Position=UDim2.new(1.18, 0, 0, 0),
+        Position=UDim2.new(1.2, 0, 0, 0),
         BackgroundColor3=colors.panel,
         BorderSizePixel=0,
         ClipsDescendants=true,
         ZIndex=121
     }, wrapper)
     round(card, 12)
-    local cardStroke = stroke(card, colors.accent, 0.35, 1.2)
+    local cardGrad = create("UIGradient", {
+        Rotation=12,
+        Color=ColorSequence.new(colors.panel, colors.card)
+    }, card)
+    local cardStroke = stroke(card, colors.accent, 0.3, 1.2)
     registerTheme(card, function(c)
-        tween(card, 0.18, {BackgroundColor3 = c.panel})
-        cardStroke.Color = c.accent
+        cardGrad.Color = ColorSequence.new(c.panel, c.card)
+        tween(cardStroke, 0.25, {Color = c.accent})
     end)
 
     local barBg = create("Frame", {
-        AnchorPoint=Vector2.new(0, 1),
-        Position=UDim2.new(0, 0, 1, 0),
-        Size=UDim2.new(1, 0, 0, 3),
-        BackgroundColor3=colors.card,
-        BorderSizePixel=0,
-        ZIndex=122
+        AnchorPoint=Vector2.new(0, 1), Position=UDim2.new(0, 0, 1, 0),
+        Size=UDim2.new(1, 0, 0, 3), BackgroundColor3=colors.card,
+        BorderSizePixel=0, ZIndex=122
     }, card)
-
     local barFill = create("Frame", {
-        Size=UDim2.new(1, 0, 1, 0),
-        BackgroundColor3=colors.accent,
-        BorderSizePixel=0,
-        ZIndex=123
+        Size=UDim2.new(1, 0, 1, 0), BackgroundColor3=colors.accent,
+        BorderSizePixel=0, ZIndex=123
     }, barBg)
-    registerTheme(barFill, function(c) barFill.BackgroundColor3 = c.accent end)
+    local barGrad = create("UIGradient", {
+        Color=ColorSequence.new(colors.accent, colors.accent2)
+    }, barFill)
+    registerTheme(barFill, function(c)
+        barGrad.Color = ColorSequence.new(c.accent, c.accent2)
+    end)
 
     create("TextLabel", {
-        Position=UDim2.fromOffset(14, 0),
-        Size=UDim2.new(1, -28, 1, -3),
-        BackgroundTransparency=1,
-        Text=tostring(title),
-        TextColor3=colors.text,
-        Font=Enum.Font.GothamMedium,
-        TextSize=12,
-        TextXAlignment=Enum.TextXAlignment.Left,
-        TextTruncate=Enum.TextTruncate.AtEnd,
-        ZIndex=122
+        Position=UDim2.fromOffset(14, 0), Size=UDim2.new(1, -28, 1, -3),
+        BackgroundTransparency=1, Text=tostring(title),
+        TextColor3=colors.text, Font=Enum.Font.GothamMedium,
+        TextSize=12, TextXAlignment=Enum.TextXAlignment.Left,
+        TextTruncate=Enum.TextTruncate.AtEnd, ZIndex=122
     }, card)
 
-    tween(card, 0.32, {Position=UDim2.new(0, 0, 0, 0)}, Enum.EasingStyle.Quint)
+    tween(card, 0.38, {Position=UDim2.new(0, 0, 0, 0)}, Enum.EasingStyle.Quint)
     tween(barFill, duration, {Size=UDim2.new(0, 0, 1, 0)}, Enum.EasingStyle.Linear)
 
     task.delay(duration, function()
         if not wrapper or not wrapper.Parent then return end
-        tween(cardStroke, 0.2, {Transparency=1})
-        local out = tween(card, 0.26, {Position=UDim2.new(1.18, 0, 0, 0)}, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+        tween(cardStroke, 0.22, {Transparency=1})
+        local out = tween(card, 0.3, {Position=UDim2.new(1.2, 0, 0, 0)}, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
         if out then
             out.Completed:Connect(function()
                 if wrapper and wrapper.Parent then wrapper:Destroy() end
@@ -267,7 +284,7 @@ local function notify(title, duration)
     end)
 end
 
--- === ГЛАВНОЕ ОКНО (С ОТСТУПОМ ОТ ТОПБАРА) ===
+-- === ГЛАВНОЕ ОКНО ===
 local main = create("Frame", {
     Name="Main",
     AnchorPoint=Vector2.new(0.5, 0.5),
@@ -278,10 +295,15 @@ local main = create("Frame", {
     ClipsDescendants=true
 }, gui)
 round(main, 18)
-local mainStroke = stroke(main, colors.accent, 0.55, 1.2)
+local mainGrad = create("UIGradient", {
+    Rotation=135,
+    Color=ColorSequence.new(colors.bg, colors.panel)
+}, main)
+local mainScale = create("UIScale", {Scale=0.92}, main)
+local mainStroke = stroke(main, colors.accent, 0.42, 1.3)
 registerTheme(main, function(c)
-    tween(main, 0.18, {BackgroundColor3 = c.bg})
-    tween(mainStroke, 0.18, {Color = c.accent})
+    mainGrad.Color = ColorSequence.new(c.bg, c.panel)
+    tween(mainStroke, 0.28, {Color = c.accent})
 end)
 
 local header = create("Frame", {
@@ -289,66 +311,80 @@ local header = create("Frame", {
     BackgroundColor3=colors.panel,
     BorderSizePixel=0
 }, main)
-registerTheme(header, function(c) tween(header, 0.18, {BackgroundColor3 = c.panel}) end)
+local headerGrad = create("UIGradient", {
+    Rotation=90,
+    Color=ColorSequence.new(colors.card, colors.panel)
+}, header)
+registerTheme(header, function(c)
+    headerGrad.Color = ColorSequence.new(c.card, c.panel)
+end)
 
 local accentBar = create("Frame", {
-    AnchorPoint=Vector2.new(0, 1),
-    Position=UDim2.new(0, 0, 1, 0),
-    Size=UDim2.new(1, 0, 0, 1),
-    BackgroundColor3=colors.accent,
-    BackgroundTransparency=0.65,
+    AnchorPoint=Vector2.new(0, 1), Position=UDim2.new(0, 0, 1, 0),
+    Size=UDim2.new(1, 0, 0, 2), BackgroundColor3=Color3.new(1,1,1),
     BorderSizePixel=0
 }, header)
-registerTheme(accentBar, function(c) accentBar.BackgroundColor3 = c.accent end)
+local accentGrad = create("UIGradient", {
+    Color=ColorSequence.new({
+        ColorSequenceKeypoint.new(0, colors.accent),
+        ColorSequenceKeypoint.new(0.5, colors.accent2),
+        ColorSequenceKeypoint.new(1, colors.accent)
+    })
+}, accentBar)
+
+task.spawn(function()
+    while gui.Parent do
+        accentGrad.Offset = Vector2.new((os.clock() * 0.16) % 1 - 0.5, 0)
+        RunService.RenderStepped:Wait()
+    end
+end)
+
+registerTheme(accentBar, function(c)
+    accentGrad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, c.accent),
+        ColorSequenceKeypoint.new(0.5, c.accent2),
+        ColorSequenceKeypoint.new(1, c.accent)
+    })
+end)
 
 create("TextLabel", {
-    Position=UDim2.fromOffset(22, 0),
-    Size=UDim2.new(0, 180, 1, 0),
-    BackgroundTransparency=1,
-    Text="ArtHUB",
-    TextColor3=colors.text,
-    Font=Enum.Font.GothamBold,
-    TextSize=22,
-    TextXAlignment=Enum.TextXAlignment.Left
+    Position=UDim2.fromOffset(22, 0), Size=UDim2.new(0, 180, 1, 0),
+    BackgroundTransparency=1, Text="ArtHUB",
+    TextColor3=colors.text, Font=Enum.Font.GothamBold,
+    TextSize=22, TextXAlignment=Enum.TextXAlignment.Left
 }, header)
 
 local minimize = create("TextButton", {
-    AnchorPoint=Vector2.new(1, 0.5),
-    Position=UDim2.new(1, -16, 0.5, 0),
-    Size=UDim2.fromOffset(36, 36),
-    BackgroundColor3=colors.card,
-    Text="—",
-    TextColor3=colors.text,
-    Font=Enum.Font.GothamBold,
-    TextSize=18,
-    AutoButtonColor=false
+    AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, -16, 0.5, 0),
+    Size=UDim2.fromOffset(36, 36), BackgroundColor3=colors.card,
+    Text="—", TextColor3=colors.text, Font=Enum.Font.GothamBold,
+    TextSize=18, AutoButtonColor=false
 }, header)
 round(minimize, 10)
-registerTheme(minimize, function(c) tween(minimize, 0.18, {BackgroundColor3 = c.card}) end)
+addPressBounce(minimize, 0.88)
+registerTheme(minimize, function(c) tween(minimize, 0.25, {BackgroundColor3 = c.card}) end)
 
 local body = create("Frame", {
-    Position=UDim2.fromOffset(14, 74),
-    Size=UDim2.new(1, -28, 1, -88),
+    Position=UDim2.fromOffset(14, 74), Size=UDim2.new(1, -28, 1, -88),
     BackgroundTransparency=1
 }, main)
 
 local sidebar = create("Frame", {
-    Size=UDim2.new(0, 182, 1, 0),
-    BackgroundColor3=colors.panel,
+    Size=UDim2.new(0, 182, 1, 0), BackgroundColor3=colors.panel,
     BorderSizePixel=0
 }, body)
 round(sidebar, 14)
-registerTheme(sidebar, function(c) tween(sidebar, 0.18, {BackgroundColor3 = c.panel}) end)
+local sideGrad = create("UIGradient", {
+    Rotation=180,
+    Color=ColorSequence.new(colors.panel, colors.bg)
+}, sidebar)
+registerTheme(sidebar, function(c) sideGrad.Color = ColorSequence.new(c.panel, c.bg) end)
 
 create("UIListLayout", {Padding=UDim.new(0, 6), SortOrder=Enum.SortOrder.LayoutOrder}, sidebar)
-create("UIPadding", {
-    PaddingTop=UDim.new(0, 12), PaddingLeft=UDim.new(0, 10),
-    PaddingRight=UDim.new(0, 10)
-}, sidebar)
+create("UIPadding", {PaddingTop=UDim.new(0, 12), PaddingLeft=UDim.new(0, 10), PaddingRight=UDim.new(0, 10)}, sidebar)
 
 local content = create("Frame", {
-    Position=UDim2.new(0, 194, 0, 0),
-    Size=UDim2.new(1, -194, 1, 0),
+    Position=UDim2.new(0, 194, 0, 0), Size=UDim2.new(1, -194, 1, 0),
     BackgroundTransparency=1
 }, body)
 
@@ -378,21 +414,31 @@ local currentPage = "Player"
 local function refreshNavColors()
     for pageName, button in pairs(navButtons) do
         local selected = pageName == currentPage
-        tween(button, 0.2, {BackgroundColor3 = selected and colors.card or Color3.fromRGB(0,0,0,0)})
-        button.BackgroundTransparency = selected and 0.15 or 1
-        navLabels[pageName].TextColor3 = selected and colors.text or colors.muted
+        tween(button, 0.28, {
+            BackgroundColor3 = selected and colors.card or colors.panel,
+            BackgroundTransparency = selected and 0.05 or 1
+        })
+        tween(navLabels[pageName], 0.24, {TextColor3 = selected and colors.text or colors.muted})
         local bar = navIndicators[pageName]
         if bar then
             bar.BackgroundColor3 = colors.accent
-            tween(bar, 0.22, {Size = selected and UDim2.new(0, 3, 0, 22) or UDim2.new(0, 0, 0, 0)})
+            tween(bar, 0.3, {Size = selected and UDim2.new(0, 3, 0, 24) or UDim2.new(0, 0, 0, 0)}, Enum.EasingStyle.Back)
         end
     end
 end
 
 local function switchPage(name)
+    if currentPage == name and pages[name].Visible then return end
     currentPage = name
     for pageName, page in pairs(pages) do
-        page.Visible = pageName == name
+        local isTarget = pageName == name
+        if isTarget then
+            page.Visible = true
+            page.Position = UDim2.fromOffset(0, 10)
+            tween(page, 0.28, {Position = UDim2.fromOffset(0, 0)}, Enum.EasingStyle.Quint)
+        else
+            page.Visible = false
+        end
     end
     refreshNavColors()
 end
@@ -404,25 +450,18 @@ local function makeNav(name, key, order)
         Text="", AutoButtonColor=false, LayoutOrder=order
     }, sidebar)
     round(button, 10)
+    addPressBounce(button, 0.96)
     local bar = create("Frame", {
-        AnchorPoint=Vector2.new(0, 0.5),
-        Position=UDim2.new(0, 4, 0.5, 0),
-        Size=UDim2.new(0, 0, 0, 0),
-        BackgroundColor3=colors.accent,
-        BorderSizePixel=0
+        AnchorPoint=Vector2.new(0, 0.5), Position=UDim2.new(0, 4, 0.5, 0),
+        Size=UDim2.new(0, 0, 0, 0), BackgroundColor3=colors.accent, BorderSizePixel=0
     }, button)
     round(bar, 3)
     navIndicators[name] = bar
 
     local label = create("TextLabel", {
-        Position=UDim2.fromOffset(16, 0),
-        Size=UDim2.new(1, -24, 1, 0),
-        BackgroundTransparency=1,
-        Text=tr(key),
-        TextColor3=colors.muted,
-        Font=Enum.Font.GothamBold,
-        TextSize=12,
-        TextXAlignment=Enum.TextXAlignment.Left
+        Position=UDim2.fromOffset(16, 0), Size=UDim2.new(1, -24, 1, 0),
+        BackgroundTransparency=1, Text=tr(key), TextColor3=colors.muted,
+        Font=Enum.Font.GothamBold, TextSize=12, TextXAlignment=Enum.TextXAlignment.Left
     }, button)
 
     navButtons[name] = button
@@ -430,14 +469,10 @@ local function makeNav(name, key, order)
 
     button.MouseButton1Click:Connect(function() switchPage(name) end)
     button.MouseEnter:Connect(function()
-        if currentPage ~= name then
-            tween(button, 0.14, {BackgroundTransparency=0.65})
-        end
+        if currentPage ~= name then tween(button, 0.18, {BackgroundTransparency=0.65}) end
     end)
     button.MouseLeave:Connect(function()
-        if currentPage ~= name then
-            tween(button, 0.14, {BackgroundTransparency=1})
-        end
+        if currentPage ~= name then tween(button, 0.18, {BackgroundTransparency=1}) end
     end)
 end
 
@@ -449,14 +484,10 @@ makeNav("Settings", "settings", 4)
 local textObjects = {}
 local function keyedLabel(parent, key, height, bold)
     local label = create("TextLabel", {
-        Size=UDim2.new(1, 0, 0, height or 22),
-        BackgroundTransparency=1,
-        Text=tr(key),
-        TextColor3=colors.text,
+        Size=UDim2.new(1, 0, 0, height or 22), BackgroundTransparency=1,
+        Text=tr(key), TextColor3=colors.text,
         Font=bold and Enum.Font.GothamBold or Enum.Font.GothamMedium,
-        TextSize=bold and 11 or 13,
-        TextXAlignment=Enum.TextXAlignment.Left,
-        TextWrapped=true
+        TextSize=bold and 11 or 13, TextXAlignment=Enum.TextXAlignment.Left, TextWrapped=true
     }, parent)
     table.insert(textObjects, {object=label, key=key})
     return label
@@ -464,16 +495,17 @@ end
 
 local function section(parent, key)
     local box = create("Frame", {
-        Size=UDim2.new(1, 0, 0, 48),
-        AutomaticSize=Enum.AutomaticSize.Y,
-        BackgroundColor3=colors.panel,
-        BorderSizePixel=0
+        Size=UDim2.new(1, 0, 0, 48), AutomaticSize=Enum.AutomaticSize.Y,
+        BackgroundColor3=colors.panel, BorderSizePixel=0
     }, parent)
     round(box, 14)
-    local s = stroke(box, colors.card, 0.5, 1)
+    local boxGrad = create("UIGradient", {
+        Rotation=160, Color=ColorSequence.new(colors.panel, colors.card)
+    }, box)
+    local s = stroke(box, colors.accent, 0.78, 1)
     registerTheme(box, function(c)
-        tween(box, 0.18, {BackgroundColor3 = c.panel})
-        s.Color = c.card
+        boxGrad.Color = ColorSequence.new(c.panel, c.card)
+        tween(s, 0.25, {Color = c.accent})
     end)
     create("UIPadding", {
         PaddingTop=UDim.new(0, 12), PaddingBottom=UDim.new(0, 12),
@@ -497,10 +529,7 @@ end)
 UserInputService.InputEnded:Connect(function(input)
     if input.UserInputType==Enum.UserInputType.MouseButton1
         or input.UserInputType==Enum.UserInputType.Touch then
-        if activeSlider then
-            activeSlider = nil
-            triggerAutoSave()
-        end
+        if activeSlider then activeSlider = nil; triggerAutoSave() end
     end
 end)
 
@@ -526,7 +555,8 @@ local function makeSlider(parent, key, getValue, setValue, defaultValue, maxValu
         TextSize=9, AutoButtonColor=false
     }, row)
     round(reset, 6)
-    registerTheme(reset, function(c) tween(reset, 0.18, {BackgroundColor3 = c.card}) end)
+    addPressBounce(reset, 0.9)
+    registerTheme(reset, function(c) tween(reset, 0.25, {BackgroundColor3 = c.card}) end)
     table.insert(textObjects, {object=reset, key="reset"})
 
     local track = create("Frame", {
@@ -538,17 +568,15 @@ local function makeSlider(parent, key, getValue, setValue, defaultValue, maxValu
 
     local fraction = math.clamp((getValue() - minValue) / span, 0, 1)
     local fill = create("Frame", {
-        Size=UDim2.new(fraction, 0, 1, 0),
-        BackgroundColor3=colors.accent, BorderSizePixel=0
+        Size=UDim2.new(fraction, 0, 1, 0), BackgroundColor3=Color3.new(1,1,1), BorderSizePixel=0
     }, track)
     round(fill, 8)
-    registerTheme(fill, function(c) fill.BackgroundColor3 = c.accent end)
+    local fillGrad = create("UIGradient", {Color=ColorSequence.new(colors.accent, colors.accent2)}, fill)
+    registerTheme(fill, function(c) fillGrad.Color = ColorSequence.new(c.accent, c.accent2) end)
 
     local knob = create("Frame", {
-        AnchorPoint=Vector2.new(0.5, 0.5),
-        Position=UDim2.new(fraction, 0, 0.5, 0),
-        Size=UDim2.fromOffset(16, 16),
-        BackgroundColor3=Color3.new(1, 1, 1)
+        AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(fraction, 0, 0.5, 0),
+        Size=UDim2.fromOffset(16, 16), BackgroundColor3=Color3.new(1, 1, 1)
     }, track)
     round(knob, 20)
 
@@ -557,8 +585,8 @@ local function makeSlider(parent, key, getValue, setValue, defaultValue, maxValu
         setValue(n)
         value.Text = tostring(n)
         local f = (n - minValue) / span
-        tween(fill, 0.08, {Size=UDim2.new(f, 0, 1, 0)})
-        tween(knob, 0.08, {Position=UDim2.new(f, 0, 0.5, 0)})
+        tween(fill, 0.12, {Size=UDim2.new(f, 0, 1, 0)})
+        tween(knob, 0.12, {Position=UDim2.new(f, 0, 0.5, 0)})
     end
 
     local function update(x)
@@ -597,20 +625,18 @@ local function makeToggle(parent, key, callback, initial)
     local enabled = initial == true
 
     local button = create("TextButton", {
-        AnchorPoint=Vector2.new(1, 0.5),
-        Position=UDim2.new(1, 0, 0.5, 0),
+        AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, 0, 0.5, 0),
         Size=UDim2.fromOffset(74, 28),
         BackgroundColor3=enabled and colors.accent or colors.card,
         Text=enabled and tr("on") or tr("off"),
-        TextColor3=colors.text,
-        Font=Enum.Font.GothamBold,
-        TextSize=10,
-        AutoButtonColor=false
+        TextColor3=colors.text, Font=Enum.Font.GothamBold,
+        TextSize=10, AutoButtonColor=false
     }, row)
     round(button, 8)
+    addPressBounce(button, 0.9)
 
     local function refresh()
-        tween(button, 0.18, {BackgroundColor3 = enabled and colors.accent or colors.card})
+        tween(button, 0.24, {BackgroundColor3 = enabled and colors.accent or colors.card})
         button.Text = enabled and tr("on") or tr("off")
     end
 
@@ -627,12 +653,7 @@ local function makeToggle(parent, key, callback, initial)
         end
     end)
 
-    return {
-        Set = function(value)
-            enabled = value == true
-            refresh()
-        end
-    }
+    return {Set = function(value) enabled = value == true; refresh() end}
 end
 
 -- === АВТО-РЕГИСТРАЦИЯ КОНФИГОВ ===
@@ -647,9 +668,7 @@ local function bindState(key, defaultValue, opts)
         set = function(raw)
             local val = raw
             if type(defaultValue) == "number" and type(val) == "number" then
-                if opts.clampMin and opts.clampMax then
-                    val = math.clamp(val, opts.clampMin, opts.clampMax)
-                end
+                if opts.clampMin and opts.clampMax then val = math.clamp(val, opts.clampMin, opts.clampMax) end
             elseif type(defaultValue) == "boolean" and type(val) ~= "boolean" then
                 val = defaultValue
             elseif type(defaultValue) == "string" and type(val) ~= "string" then
@@ -658,9 +677,7 @@ local function bindState(key, defaultValue, opts)
             if opts.validate and not opts.validate(val) then return false end
             state[key] = val
             if opts.apply then opts.apply(val) end
-            if configBindings[key] and configBindings[key].setUI then
-                configBindings[key].setUI(val)
-            end
+            if configBindings[key] and configBindings[key].setUI then configBindings[key].setUI(val) end
             return true
         end
     }
@@ -669,13 +686,13 @@ end
 local function bindToggle(parent, key, opts)
     opts = opts or {}
     local def = opts.default == true
-    bindState(key, def, {validate = function(v) return type(v) == "boolean" end, apply = opts.onChange})
+    bindState(key, def, {validate=function(v) return type(v)=="boolean" end, apply=opts.onChange})
     local ctrl = makeToggle(parent, key, function(enabled)
         state[key] = enabled
         if opts.onChange then opts.onChange(enabled) end
         if opts.autoSave ~= false then triggerAutoSave() end
     end, state[key])
-    configBindings[key] = {setUI = function(v) ctrl.Set(v == true) end}
+    configBindings[key] = {setUI=function(v) ctrl.Set(v == true) end}
     return ctrl
 end
 
@@ -687,7 +704,7 @@ local function bindSlider(parent, key, opts)
         state[key] = math.clamp(v, minV, maxV)
         if opts.onChange then opts.onChange(state[key]) end
     end, def, maxV, minV)
-    configBindings[key] = {setUI = function(v) ctrl.Set(math.clamp(v, minV, maxV)) end}
+    configBindings[key] = {setUI=function(v) ctrl.Set(math.clamp(v, minV, maxV)) end}
     return ctrl
 end
 
@@ -785,9 +802,7 @@ end
 local flyToggle = makeToggle(abilities, "fly", function(enabled)
     if enabled then
         if not startFlight() then error("Character is not ready") end
-    else
-        stopFlight()
-    end
+    else stopFlight() end
 end)
 
 local noclipConnection, oldCollision = nil, {}
@@ -817,7 +832,7 @@ local noclipToggle = makeToggle(abilities, "noclip", function(enabled)
     if enabled then startNoClip() else stopNoClip() end
 end)
 
--- INFINITY JUMP + РЕЖИМЫ (TAP / HOLD)
+-- INFINITY JUMP + TAP / HOLD
 local infJumpConn, infJumpHoldConn, lastJumpTime, jumpHeld = nil, nil, 0, false
 local function stopInfJump()
     if infJumpConn then infJumpConn:Disconnect(); infJumpConn = nil end
@@ -826,9 +841,7 @@ local function stopInfJump()
 end
 local function performJump()
     local h = getHumanoid()
-    if h and h.Health > 0 then
-        h:ChangeState(Enum.HumanoidStateType.Jumping)
-    end
+    if h and h.Health > 0 then h:ChangeState(Enum.HumanoidStateType.Jumping) end
 end
 local function startInfJump()
     stopInfJump()
@@ -844,8 +857,7 @@ local function startInfJump()
         if not state.infJump or state.infJumpMode ~= "Hold" then return end
         local h = getHumanoid()
         local spaceDown = UserInputService:IsKeyDown(Enum.KeyCode.Space)
-        local isJumping = (h and h.Jump) or spaceDown or jumpHeld
-        if isJumping then
+        if (h and h.Jump) or spaceDown or jumpHeld then
             local now = os.clock()
             if now - lastJumpTime >= 0.15 then
                 lastJumpTime = now
@@ -861,10 +873,7 @@ local function startInfJump()
 end
 
 local infJumpToggle = bindToggle(abilities, "infJump", {
-    default = false,
-    onChange = function(enabled)
-        if enabled then startInfJump() else stopInfJump() end
-    end
+    default=false, onChange=function(enabled) if enabled then startInfJump() else stopInfJump() end end
 })
 
 local modeRow = create("Frame", {Size=UDim2.new(1, 0, 0, 36), BackgroundTransparency=1}, abilities)
@@ -875,17 +884,14 @@ local modeBtn = create("TextButton", {
     Text="", TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=10, AutoButtonColor=false
 }, modeRow)
 round(modeBtn, 8)
-registerTheme(modeBtn, function(c) tween(modeBtn, 0.18, {BackgroundColor3 = c.card}) end)
+addPressBounce(modeBtn, 0.92)
+registerTheme(modeBtn, function(c) tween(modeBtn, 0.25, {BackgroundColor3 = c.card}) end)
 
 local function refreshJumpModeText()
     modeBtn.Text = state.infJumpMode == "Hold" and tr("modeHold") or tr("modeTap")
 end
 refreshJumpModeText()
-
-bindState("infJumpMode", "Tap", {
-    validate = function(v) return v == "Tap" or v == "Hold" end,
-    apply = refreshJumpModeText
-})
+bindState("infJumpMode", "Tap", {validate=function(v) return v=="Tap" or v=="Hold" end, apply=refreshJumpModeText})
 modeBtn.MouseButton1Click:Connect(function()
     state.infJumpMode = state.infJumpMode == "Tap" and "Hold" or "Tap"
     refreshJumpModeText()
@@ -894,27 +900,17 @@ end)
 
 -- ANTI-AFK
 local antiAfkConn
-local function stopAntiAfk()
-    if antiAfkConn then antiAfkConn:Disconnect(); antiAfkConn = nil end
-end
+local function stopAntiAfk() if antiAfkConn then antiAfkConn:Disconnect(); antiAfkConn = nil end end
 local function startAntiAfk()
     stopAntiAfk()
     antiAfkConn = player.Idled:Connect(function()
         if not state.antiAfk then return end
-        pcall(function()
-            VirtualUser:CaptureController()
-            VirtualUser:ClickButton2(Vector2.zero)
-        end)
+        pcall(function() VirtualUser:CaptureController(); VirtualUser:ClickButton2(Vector2.zero) end)
     end)
 end
-bindToggle(abilities, "antiAfk", {
-    default = false,
-    onChange = function(enabled)
-        if enabled then startAntiAfk() else stopAntiAfk() end
-    end
-})
+bindToggle(abilities, "antiAfk", {default=false, onChange=function(e) if e then startAntiAfk() else stopAntiAfk() end end})
 
--- === VISUALS (ИСПРАВЛЕННЫЙ FREE CAM + FOV + SPECTATE) ===
+-- === VISUALS (ПЕРЕРАБОТАННЫЙ FREE CAM + СКОРОСТЬ + FOV + SPECTATE) ===
 local cameraSection = section(visualsPage, "camera")
 
 local function applyFOV(v)
@@ -922,15 +918,36 @@ local function applyFOV(v)
     if cam then cam.FieldOfView = v end
 end
 bindSlider(cameraSection, "fov", {default=70, min=30, max=120, onChange=applyFOV})
+bindSlider(cameraSection, "freeCamSpeed", {default=55, min=10, max=250})
 
 local freeCamConn, freeCamToggle = nil, nil
 local freeCamPos, freeCamYaw, freeCamPitch = nil, 0, 0
+local frozenRoot, oldRootAnchored = nil, nil
 local spectateTarget, stopSpectate, refreshSpectateList = nil, nil, nil
+
+local function unfreezeCharacter()
+    if frozenRoot and frozenRoot.Parent and oldRootAnchored ~= nil then
+        frozenRoot.Anchored = oldRootAnchored
+    end
+    frozenRoot, oldRootAnchored = nil, nil
+end
+
+local function freezeCharacter()
+    unfreezeCharacter()
+    local root = getRoot()
+    if root then
+        frozenRoot = root
+        oldRootAnchored = root.Anchored
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.Anchored = true
+    end
+end
 
 local function stopFreeCam()
     state.freeCam = false
     if freeCamConn then freeCamConn:Disconnect(); freeCamConn = nil end
     freeCamPos = nil
+    unfreezeCharacter()
     local cam = workspace.CurrentCamera
     if cam then
         cam.CameraType = Enum.CameraType.Custom
@@ -945,10 +962,13 @@ local function startFreeCam()
     if not cam then return false end
     if stopSpectate then stopSpectate() end
     state.freeCam = true
+    freezeCharacter()
 
     local cf = cam.CFrame
     freeCamPos = cf.Position
-    freeCamYaw, freeCamPitch = cf:ToEulerAnglesYXZ()
+    local look = cf.LookVector
+    freeCamYaw = math.atan2(-look.X, -look.Z)
+    freeCamPitch = math.asin(math.clamp(look.Y, -0.92, 0.92))
     cam.CameraType = Enum.CameraType.Scriptable
 
     freeCamConn = RunService.RenderStepped:Connect(function(dt)
@@ -958,16 +978,11 @@ local function startFreeCam()
         camera.CameraType = Enum.CameraType.Scriptable
         camera.FieldOfView = state.fov
 
-        -- Плавное вращение через текущий LookVector без переворота
-        local curLook = camera.CFrame.LookVector
-        local targetYaw = math.atan2(-curLook.X, -curLook.Z)
-        local targetPitch = math.asin(math.clamp(curLook.Y, -0.92, 0.92))
-        if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
-            freeCamYaw = targetYaw
-            freeCamPitch = targetPitch
-        else
-            freeCamYaw = freeCamYaw + (targetYaw - freeCamYaw) * math.min(1, dt * 10)
-            freeCamPitch = freeCamPitch + (targetPitch - freeCamPitch) * math.min(1, dt * 10)
+        -- Учёт поворота камеры через MouseDelta / TouchPan без переворота
+        local deltaInput = UserInputService:GetMouseDelta()
+        if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter or UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+            freeCamYaw -= deltaInput.X * 0.004
+            freeCamPitch = math.clamp(freeCamPitch - deltaInput.Y * 0.004, -1.35, 1.35)
         end
 
         local rotCF = CFrame.fromEulerAnglesYXZ(freeCamPitch, freeCamYaw, 0)
@@ -984,26 +999,25 @@ local function startFreeCam()
         if UserInputService:IsKeyDown(Enum.KeyCode.E) or UserInputService:IsKeyDown(Enum.KeyCode.Space) then vert += 1 end
         if UserInputService:IsKeyDown(Enum.KeyCode.Q) or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then vert -= 1 end
 
-        local speed = math.max(state.flySpeed, 36)
-        local dir = forward * (-move.Z) + right * move.X + Vector3.new(0, vert, 0)
+        -- Переводим MoveDirection персонажа в локальные оси камеры
+        local root = getRoot()
+        local localMove = root and root.CFrame:VectorToObjectSpace(move) or Vector3.zero
+        local dir = forward * (-localMove.Z) + right * localMove.X + Vector3.new(0, vert, 0)
         if dir.Magnitude > 1 then dir = dir.Unit end
 
-        freeCamPos = freeCamPos + dir * speed * math.max(dt, 0)
+        freeCamPos += dir * state.freeCamSpeed * math.max(dt, 0)
         local targetCF = CFrame.new(freeCamPos) * rotCF
-        camera.CFrame = camera.CFrame:Lerp(targetCF, math.min(1, dt * 18))
+        camera.CFrame = camera.CFrame:Lerp(targetCF, 1 - math.exp(-16 * math.max(dt, 0)))
     end)
     return true
 end
 
 freeCamToggle = bindToggle(cameraSection, "freeCam", {
-    default = false,
-    autoSave = false,
-    onChange = function(enabled)
+    default=false, autoSave=false,
+    onChange=function(enabled)
         if enabled then
             if not startFreeCam() then error("Camera is not ready") end
-        else
-            stopFreeCam()
-        end
+        else stopFreeCam() end
     end
 })
 
@@ -1021,14 +1035,12 @@ local stopSpectateBtn = create("TextButton", {
     Font=Enum.Font.GothamBold, TextSize=11, AutoButtonColor=false
 }, spectateSection)
 round(stopSpectateBtn, 8)
-registerTheme(stopSpectateBtn, function(c) tween(stopSpectateBtn, 0.18, {BackgroundColor3 = c.card}) end)
+addPressBounce(stopSpectateBtn, 0.96)
+registerTheme(stopSpectateBtn, function(c) tween(stopSpectateBtn, 0.25, {BackgroundColor3 = c.card}) end)
 table.insert(textObjects, {object=stopSpectateBtn, key="stopSpectate"})
 
 keyedLabel(spectateSection, "playerList", 18, true).TextColor3 = colors.muted
-
-local playerListFrame = create("Frame", {
-    Size=UDim2.new(1, 0, 0, 0), AutomaticSize=Enum.AutomaticSize.Y, BackgroundTransparency=1
-}, spectateSection)
+local playerListFrame = create("Frame", {Size=UDim2.new(1, 0, 0, 0), AutomaticSize=Enum.AutomaticSize.Y, BackgroundTransparency=1}, spectateSection)
 create("UIListLayout", {Padding=UDim.new(0, 6), SortOrder=Enum.SortOrder.LayoutOrder}, playerListFrame)
 
 stopSpectate = function()
@@ -1064,15 +1076,12 @@ refreshSpectateList = function()
         if child:IsA("TextButton") or child:IsA("TextLabel") then child:Destroy() end
     end
     local list = {}
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= player then table.insert(list, p) end
-    end
+    for _, p in ipairs(Players:GetPlayers()) do if p ~= player then table.insert(list, p) end end
     table.sort(list, function(a, b) return a.Name:lower() < b.Name:lower() end)
     if #list == 0 then
         create("TextLabel", {
             Size=UDim2.new(1, 0, 0, 28), BackgroundTransparency=1,
-            Text=tr("noPlayers"), TextColor3=colors.muted,
-            Font=Enum.Font.Gotham, TextSize=12, TextXAlignment=Enum.TextXAlignment.Left
+            Text=tr("noPlayers"), TextColor3=colors.muted, Font=Enum.Font.Gotham, TextSize=12, TextXAlignment=Enum.TextXAlignment.Left
         }, playerListFrame)
         return
     end
@@ -1082,10 +1091,10 @@ refreshSpectateList = function()
             Size=UDim2.new(1, 0, 0, 34),
             BackgroundColor3=selected and colors.accent or colors.card,
             Text=(p.DisplayName ~= p.Name) and (p.DisplayName .. " (@" .. p.Name .. ")") or p.Name,
-            TextColor3=colors.text, Font=Enum.Font.GothamBold,
-            TextSize=11, LayoutOrder=i, AutoButtonColor=false
+            TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=11, LayoutOrder=i, AutoButtonColor=false
         }, playerListFrame)
         round(btn, 8)
+        addPressBounce(btn, 0.97)
         btn.MouseButton1Click:Connect(function()
             if spectateTarget == p then stopSpectate() else startSpectate(p) end
         end)
@@ -1093,10 +1102,7 @@ refreshSpectateList = function()
 end
 
 Players.PlayerAdded:Connect(refreshSpectateList)
-Players.PlayerRemoving:Connect(function(p)
-    if spectateTarget == p then stopSpectate() end
-    refreshSpectateList()
-end)
+Players.PlayerRemoving:Connect(function(p) if spectateTarget == p then stopSpectate() end; refreshSpectateList() end)
 
 RunService.RenderStepped:Connect(function()
     local cam = workspace.CurrentCamera
@@ -1112,16 +1118,14 @@ RunService.RenderStepped:Connect(function()
     end
 end)
 
--- === ESP (КОМПАКТНАЯ HSV-ПАЛИТРА) ===
+-- === ESP (HSV-ПАЛИТРА) ===
 local espCard = section(espPage, "esp")
 keyedLabel(espCard, "espDescription", 28, false)
 
 local espHighlights = {}
 local rainbowEnabled, rainbowConn = false, nil
 
-local function isPlayerCharacter(model)
-    return Players:GetPlayerFromCharacter(model) ~= nil
-end
+local function isPlayerCharacter(model) return Players:GetPlayerFromCharacter(model) ~= nil end
 local function validESPModel(model)
     if not model or not model:IsA("Model") or model == player.Character then return false end
     if not model:FindFirstChildOfClass("Humanoid") then return false end
@@ -1130,43 +1134,24 @@ end
 local function updateHighlight(model)
     local h = espHighlights[model]
     if not h then return end
-    h.Enabled = state.espEnabled
-    h.FillColor = state.espColor
-    h.OutlineColor = state.espOutlineColor
-    h.FillTransparency = state.espFillTransparency
-    h.OutlineTransparency = state.espOutlineTransparency
+    h.Enabled = state.espEnabled; h.FillColor = state.espColor; h.OutlineColor = state.espOutlineColor
+    h.FillTransparency = state.espFillTransparency; h.OutlineTransparency = state.espOutlineTransparency
     h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
 end
 local function addESP(model)
     if not state.espEnabled or not validESPModel(model) or espHighlights[model] then return end
     local h = Instance.new("Highlight")
-    h.Name = "ArtHUB_ESP"
-    h.Adornee = model
-    h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-    h.FillColor = state.espColor
-    h.OutlineColor = state.espOutlineColor
-    h.FillTransparency = state.espFillTransparency
-    h.OutlineTransparency = state.espOutlineTransparency
-    h.Parent = model
-    espHighlights[model] = h
+    h.Name = "ArtHUB_ESP"; h.Adornee = model; h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    h.FillColor = state.espColor; h.OutlineColor = state.espOutlineColor
+    h.FillTransparency = state.espFillTransparency; h.OutlineTransparency = state.espOutlineTransparency
+    h.Parent = model; espHighlights[model] = h
 end
-local function removeESP(model)
-    local h = espHighlights[model]
-    if h then h:Destroy(); espHighlights[model] = nil end
-end
-local function clearESP()
-    for m, h in pairs(espHighlights) do if h then h:Destroy() end; espHighlights[m] = nil end
-end
-local function scanESP()
-    for _, obj in ipairs(workspace:GetDescendants()) do
-        if obj:IsA("Model") and validESPModel(obj) then addESP(obj) end
-    end
-end
+local function removeESP(model) local h = espHighlights[model]; if h then h:Destroy(); espHighlights[model] = nil end end
+local function clearESP() for m, h in pairs(espHighlights) do if h then h:Destroy() end; espHighlights[m] = nil end end
+local function scanESP() for _, obj in ipairs(workspace:GetDescendants()) do if obj:IsA("Model") and validESPModel(obj) then addESP(obj) end end end
 local function refreshESP()
     if not state.espEnabled then clearESP(); return end
-    for m in pairs(espHighlights) do
-        if not m.Parent or not validESPModel(m) then removeESP(m) else updateHighlight(m) end
-    end
+    for m in pairs(espHighlights) do if not m.Parent or not validESPModel(m) then removeESP(m) else updateHighlight(m) end end
     scanESP()
 end
 
@@ -1174,77 +1159,41 @@ bindToggle(espCard, "espEnabled", {default=false, onChange=refreshESP})
 bindToggle(espCard, "espPlayers", {default=true, onChange=refreshESP})
 bindToggle(espCard, "espNPCs", {default=true, onChange=refreshESP})
 
-bindState("espFillTransparency", 0.45, {clampMin=0, clampMax=1, apply=function()
-    for m in pairs(espHighlights) do updateHighlight(m) end
-end})
-local espFillSlider = makeSlider(espCard, "espFill", function()
-    return math.floor((1 - state.espFillTransparency) * 100)
-end, function(v)
-    state.espFillTransparency = 1 - v / 100
-    for m in pairs(espHighlights) do updateHighlight(m) end
+bindState("espFillTransparency", 0.45, {clampMin=0, clampMax=1, apply=function() for m in pairs(espHighlights) do updateHighlight(m) end end})
+local espFillSlider = makeSlider(espCard, "espFill", function() return math.floor((1 - state.espFillTransparency) * 100) end, function(v)
+    state.espFillTransparency = 1 - v / 100; for m in pairs(espHighlights) do updateHighlight(m) end
 end, 55, 100)
 configBindings.espFillTransparency = {setUI=function(v) espFillSlider.Set(math.floor((1 - v) * 100)) end}
 
-bindState("espOutlineTransparency", 0, {clampMin=0, clampMax=1, apply=function()
-    for m in pairs(espHighlights) do updateHighlight(m) end
-end})
-local espOutlineSlider = makeSlider(espCard, "espOutline", function()
-    return math.floor((1 - state.espOutlineTransparency) * 100)
-end, function(v)
-    state.espOutlineTransparency = 1 - v / 100
-    for m in pairs(espHighlights) do updateHighlight(m) end
+bindState("espOutlineTransparency", 0, {clampMin=0, clampMax=1, apply=function() for m in pairs(espHighlights) do updateHighlight(m) end end})
+local espOutlineSlider = makeSlider(espCard, "espOutline", function() return math.floor((1 - state.espOutlineTransparency) * 100) end, function(v)
+    state.espOutlineTransparency = 1 - v / 100; for m in pairs(espHighlights) do updateHighlight(m) end
 end, 100, 100)
 configBindings.espOutlineTransparency = {setUI=function(v) espOutlineSlider.Set(math.floor((1 - v) * 100)) end}
 
 keyedLabel(espCard, "espPalette", 20, true).TextColor3 = colors.muted
-
-local paletteBox = create("Frame", {
-    Size=UDim2.new(1, 0, 0, 56), BackgroundColor3=colors.card, BorderSizePixel=0
-}, espCard)
+local paletteBox = create("Frame", {Size=UDim2.new(1, 0, 0, 56), BackgroundColor3=colors.card, BorderSizePixel=0}, espCard)
 round(paletteBox, 10)
 registerTheme(paletteBox, function(c) paletteBox.BackgroundColor3 = c.card end)
 
-local swatch = create("Frame", {
-    AnchorPoint=Vector2.new(0, 0.5), Position=UDim2.fromOffset(10, 0),
-    Size=UDim2.fromOffset(36, 36), BackgroundColor3=state.espColor, BorderSizePixel=0
-}, paletteBox)
-round(swatch, 8)
-stroke(swatch, Color3.new(1,1,1), 0.4, 1.2)
+local swatch = create("Frame", {AnchorPoint=Vector2.new(0, 0.5), Position=UDim2.fromOffset(10, 0), Size=UDim2.fromOffset(36, 36), BackgroundColor3=state.espColor, BorderSizePixel=0}, paletteBox)
+round(swatch, 8); stroke(swatch, Color3.new(1,1,1), 0.4, 1.2)
 
-local hueBar = create("Frame", {
-    Position=UDim2.fromOffset(56, 10), Size=UDim2.new(1, -68, 0, 14),
-    BackgroundColor3=Color3.new(1,1,1), BorderSizePixel=0
-}, paletteBox)
+local hueBar = create("Frame", {Position=UDim2.fromOffset(56, 10), Size=UDim2.new(1, -68, 0, 14), BackgroundColor3=Color3.new(1,1,1), BorderSizePixel=0}, paletteBox)
 round(hueBar, 6)
-create("UIGradient", {
-    Color=ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromHSV(0,1,1)),
-        ColorSequenceKeypoint.new(0.17, Color3.fromHSV(0.17,1,1)),
-        ColorSequenceKeypoint.new(0.33, Color3.fromHSV(0.33,1,1)),
-        ColorSequenceKeypoint.new(0.5, Color3.fromHSV(0.5,1,1)),
-        ColorSequenceKeypoint.new(0.67, Color3.fromHSV(0.67,1,1)),
-        ColorSequenceKeypoint.new(0.83, Color3.fromHSV(0.83,1,1)),
-        ColorSequenceKeypoint.new(1, Color3.fromHSV(1,1,1))
-    })
-}, hueBar)
-local hueKnob = create("Frame", {
-    AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(state.espHue, 0, 0.5, 0),
-    Size=UDim2.fromOffset(10, 18), BackgroundColor3=Color3.new(1,1,1)
-}, hueBar)
+create("UIGradient", {Color=ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromHSV(0,1,1)), ColorSequenceKeypoint.new(0.17, Color3.fromHSV(0.17,1,1)),
+    ColorSequenceKeypoint.new(0.33, Color3.fromHSV(0.33,1,1)), ColorSequenceKeypoint.new(0.5, Color3.fromHSV(0.5,1,1)),
+    ColorSequenceKeypoint.new(0.67, Color3.fromHSV(0.67,1,1)), ColorSequenceKeypoint.new(0.83, Color3.fromHSV(0.83,1,1)),
+    ColorSequenceKeypoint.new(1, Color3.fromHSV(1,1,1))
+})}, hueBar)
+local hueKnob = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(state.espHue, 0, 0.5, 0), Size=UDim2.fromOffset(10, 18), BackgroundColor3=Color3.new(1,1,1)}, hueBar)
 round(hueKnob, 4)
 
-local satBar = create("Frame", {
-    Position=UDim2.fromOffset(56, 32), Size=UDim2.new(1, -68, 0, 14),
-    BackgroundColor3=Color3.new(1,1,1), BorderSizePixel=0
-}, paletteBox)
+local satBar = create("Frame", {Position=UDim2.fromOffset(56, 32), Size=UDim2.new(1, -68, 0, 14), BackgroundColor3=Color3.new(1,1,1), BorderSizePixel=0}, paletteBox)
 round(satBar, 6)
-local satGrad = create("UIGradient", {
-    Color=ColorSequence.new(Color3.new(1,1,1), Color3.fromHSV(state.espHue, 1, 1))
-}, satBar)
-local satKnob = create("Frame", {
-    AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(state.espSat, 0, 0.5, 0),
-    Size=UDim2.fromOffset(10, 18), BackgroundColor3=Color3.new(1,1,1)
-}, satBar)
+local satGrad = create("UIGradient", {Color=ColorSequence.new(Color3.new(1,1,1), Color3.fromHSV(state.espHue, 1, 1))}, satBar)
+local satKnob = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(state.espSat, 0, 0.5, 0), Size=UDim2.fromOffset(10, 18), BackgroundColor3=Color3.new(1,1,1)}, satBar)
 round(satKnob, 4)
 
 local function syncPaletteUI()
@@ -1258,20 +1207,13 @@ end
 
 hueBar.InputBegan:Connect(function(input)
     if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
-        activeSlider = function(x)
-            state.espHue = math.clamp((x - hueBar.AbsolutePosition.X) / math.max(hueBar.AbsoluteSize.X, 1), 0, 1)
-            syncPaletteUI()
-        end
+        activeSlider = function(x) state.espHue = math.clamp((x - hueBar.AbsolutePosition.X) / math.max(hueBar.AbsoluteSize.X, 1), 0, 1); syncPaletteUI() end
         activeSlider(input.Position.X)
     end
 end)
-
 satBar.InputBegan:Connect(function(input)
     if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
-        activeSlider = function(x)
-            state.espSat = math.clamp((x - satBar.AbsolutePosition.X) / math.max(satBar.AbsoluteSize.X, 1), 0, 1)
-            syncPaletteUI()
-        end
+        activeSlider = function(x) state.espSat = math.clamp((x - satBar.AbsolutePosition.X) / math.max(satBar.AbsoluteSize.X, 1), 0, 1); syncPaletteUI() end
         activeSlider(input.Position.X)
     end
 end)
@@ -1282,34 +1224,13 @@ bindState("espSat", 0.85, {clampMin=0, clampMax=1, apply=syncPaletteUI})
 local function setRainbowState(enabled)
     rainbowEnabled = enabled
     if rainbowConn then rainbowConn:Disconnect(); rainbowConn = nil end
-    if enabled then
-        rainbowConn = RunService.RenderStepped:Connect(function()
-            state.espHue = (os.clock() * 0.14) % 1
-            syncPaletteUI()
-        end)
-    end
+    if enabled then rainbowConn = RunService.RenderStepped:Connect(function() state.espHue = (os.clock() * 0.14) % 1; syncPaletteUI() end) end
 end
+local espRainbowToggle = makeToggle(espCard, "espRainbow", function(enabled) setRainbowState(enabled); triggerAutoSave() end, false)
+bindState("espRainbow", false, {get=function() return rainbowEnabled end, apply=function(v) espRainbowToggle.Set(v == true); setRainbowState(v == true) end})
 
-local espRainbowToggle = makeToggle(espCard, "espRainbow", function(enabled)
-    setRainbowState(enabled)
-    triggerAutoSave()
-end, false)
-bindState("espRainbow", false, {get=function() return rainbowEnabled end, apply=function(v)
-    espRainbowToggle.Set(v == true); setRainbowState(v == true)
-end})
-
-workspace.DescendantAdded:Connect(function(obj)
-    if obj:IsA("Humanoid") then
-        task.delay(0.2, function()
-            local m = obj.Parent
-            if m and m:IsA("Model") then addESP(m) end
-        end)
-    end
-end)
-workspace.DescendantRemoving:Connect(function(obj)
-    if obj:IsA("Model") then removeESP(obj) end
-end)
-
+workspace.DescendantAdded:Connect(function(obj) if obj:IsA("Humanoid") then task.delay(0.2, function() local m = obj.Parent; if m and m:IsA("Model") then addESP(m) end end) end end)
+workspace.DescendantRemoving:Connect(function(obj) if obj:IsA("Model") then removeESP(obj) end end)
 local function connectESPPlayer(p)
     if p == player then return end
     p.CharacterAdded:Connect(function(c) task.wait(0.35); addESP(c) end)
@@ -1330,79 +1251,57 @@ local themeButtons = {}
 local function updateTheme()
     colors = getColors()
     for _, item in ipairs(themeBindings) do
-        if item.obj and item.obj.Parent then
-            pcall(item.fn, colors)
-        end
+        if item.obj and item.obj.Parent then pcall(item.fn, colors) end
     end
     refreshNavColors()
     for name, btn in pairs(themeButtons) do
         local selected = name == state.theme
         local s = btn:FindFirstChildOfClass("UIStroke")
-        if s then
-            tween(s, 0.18, {Color = selected and Color3.new(1,1,1) or Color3.fromHex(themes[name][4]), Transparency = selected and 0 or 0.55})
-        end
+        if s then tween(s, 0.25, {Color = selected and Color3.new(1,1,1) or Color3.fromHex(themes[name][4]), Transparency = selected and 0 or 0.45}) end
     end
 end
 
-bindState("theme", "Midnight", {validate=function(v) return themes[v] ~= nil end, apply=updateTheme})
+bindState("theme", "Electric", {validate=function(v) return themes[v] ~= nil end, apply=updateTheme})
 
 local themeNames = {}
 for name in pairs(themes) do table.insert(themeNames, name) end
 table.sort(themeNames)
 for i, name in ipairs(themeNames) do
     local c = themes[name]
-    local btn = create("TextButton", {
-        Name=name, LayoutOrder=i, BackgroundColor3=Color3.fromHex(c[1]),
-        Text="", AutoButtonColor=false
-    }, themeGrid)
+    local btn = create("TextButton", {Name=name, LayoutOrder=i, BackgroundColor3=Color3.new(1,1,1), Text="", AutoButtonColor=false}, themeGrid)
     round(btn, 10)
-    stroke(btn, Color3.fromHex(c[4]), 0.55, 1.2)
+    addPressBounce(btn, 0.94)
+    create("UIGradient", {Rotation=135, Color=ColorSequence.new(Color3.fromHex(c[2]), Color3.fromHex(c[4]))}, btn)
+    stroke(btn, Color3.fromHex(c[5]), 0.45, 1.2)
     create("TextLabel", {
-        Position=UDim2.fromOffset(8, 0), Size=UDim2.new(1, -16, 1, 0),
-        BackgroundTransparency=1, Text=name, TextColor3=Color3.new(1,1,1),
-        Font=Enum.Font.GothamBold, TextSize=10, TextXAlignment=Enum.TextXAlignment.Left
+        Position=UDim2.fromOffset(8, 0), Size=UDim2.new(1, -16, 1, 0), BackgroundTransparency=1,
+        Text=name, TextColor3=Color3.new(1,1,1), Font=Enum.Font.GothamBold, TextSize=10, TextXAlignment=Enum.TextXAlignment.Left
     }, btn)
     themeButtons[name] = btn
-    btn.MouseButton1Click:Connect(function()
-        state.theme = name
-        updateTheme()
-        triggerAutoSave()
-    end)
+    btn.MouseButton1Click:Connect(function() state.theme = name; updateTheme(); triggerAutoSave() end)
 end
 
 local languageSection = section(settingsPage, "language")
 local languageButton = create("TextButton", {
-    Size=UDim2.new(1, 0, 0, 38), BackgroundColor3=colors.card,
-    Text="Русский", TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=12, AutoButtonColor=false
+    Size=UDim2.new(1, 0, 0, 38), BackgroundColor3=colors.card, Text="Русский",
+    TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=12, AutoButtonColor=false
 }, languageSection)
-round(languageButton, 8)
-registerTheme(languageButton, function(c) tween(languageButton, 0.18, {BackgroundColor3 = c.card}) end)
+round(languageButton, 8); addPressBounce(languageButton, 0.97)
+registerTheme(languageButton, function(c) tween(languageButton, 0.25, {BackgroundColor3 = c.card}) end)
 
 local function refreshLanguage()
     for _, item in ipairs(textObjects) do
         if item.object and item.object.Parent then
-            if item.object:IsA("TextBox") then
-                item.object.PlaceholderText = tr(item.key)
-            else
-                item.object.Text = tr(item.key)
-            end
+            if item.object:IsA("TextBox") then item.object.PlaceholderText = tr(item.key) else item.object.Text = tr(item.key) end
         end
     end
-    navLabels.Player.Text = tr("player")
-    navLabels.Visuals.Text = tr("visuals")
-    navLabels.ESP.Text = tr("esp")
-    navLabels.Settings.Text = tr("settings")
+    navLabels.Player.Text = tr("player"); navLabels.Visuals.Text = tr("visuals")
+    navLabels.ESP.Text = tr("esp"); navLabels.Settings.Text = tr("settings")
     languageButton.Text = state.language == "Russian" and "Русский" or "English"
-    refreshJumpModeText()
-    refreshSpectateList()
+    refreshJumpModeText(); refreshSpectateList()
 end
-
 bindState("language", "Russian", {validate=function(v) return v=="Russian" or v=="English" end, apply=refreshLanguage})
-languageButton.MouseButton1Click:Connect(function()
-    state.language = state.language == "Russian" and "English" or "Russian"
-    refreshLanguage()
-    triggerAutoSave()
-end)
+languageButton.MouseButton1Click:Connect(function() state.language = state.language == "Russian" and "English" or "Russian"; refreshLanguage(); triggerAutoSave() end)
 
 local scaleSection = section(settingsPage, "interface")
 local function fitScale()
@@ -1412,39 +1311,24 @@ local function fitScale()
     local maxScale = UserInputService.TouchEnabled and 0.78 or 1
     uiScale.Scale = math.clamp(math.min(state.scale, (vp.X - 40) / 820, (vp.Y - 60) / 530), 0.35, maxScale)
 end
-bindSlider(scaleSection, "interface", {default=80, min=40, max=100, onChange=function(v)
-    state.scale = v / 100
-    fitScale()
-end})
+bindSlider(scaleSection, "interface", {default=82, min=40, max=100, onChange=function(v) state.scale = v / 100; fitScale() end})
 
 -- === CONFIGS ===
 local function captureConfig()
     local snap = {}
-    for k, entry in pairs(configSchema) do
-        if k ~= "freeCam" then
-            snap[k] = entry.get()
-        end
-    end
+    for k, entry in pairs(configSchema) do if k ~= "freeCam" then snap[k] = entry.get() end end
     return snap
 end
-
 local configs = {Default = captureConfig()}
-local selectedConfig = "Default"
-local autoSaveEnabled, autoLoadEnabled = true, true
+local selectedConfig, autoSaveEnabled, autoLoadEnabled = "Default", true, true
 
 local function saveConfigsToDisk()
     if not hasFS then return end
     pcall(function()
-        if type(isfolder)=="function" and type(makefolder)=="function" and not isfolder(CONFIG_FOLDER) then
-            makefolder(CONFIG_FOLDER)
-        end
-        writefile(CONFIG_FILE, HttpService:JSONEncode({
-            selectedConfig=selectedConfig, autoSaveEnabled=autoSaveEnabled,
-            autoLoadEnabled=autoLoadEnabled, configs=configs
-        }))
+        if type(isfolder)=="function" and type(makefolder)=="function" and not isfolder(CONFIG_FOLDER) then makefolder(CONFIG_FOLDER) end
+        writefile(CONFIG_FILE, HttpService:JSONEncode({selectedConfig=selectedConfig, autoSaveEnabled=autoSaveEnabled, autoLoadEnabled=autoLoadEnabled, configs=configs}))
     end)
 end
-
 local function loadConfigsFromDisk()
     if not hasFS then return end
     pcall(function()
@@ -1461,20 +1345,16 @@ end
 loadConfigsFromDisk()
 
 triggerAutoSave = function()
-    if autoSaveEnabled and configs[selectedConfig] then
-        configs[selectedConfig] = captureConfig()
-        saveConfigsToDisk()
-    end
+    if autoSaveEnabled and configs[selectedConfig] then configs[selectedConfig] = captureConfig(); saveConfigsToDisk() end
 end
 
 local configSection = section(settingsPage, "configs")
 local configNameBox = create("TextBox", {
-    Size=UDim2.new(1, 0, 0, 38), BackgroundColor3=colors.card,
-    Text="", PlaceholderText=tr("configName"), PlaceholderColor3=colors.muted,
+    Size=UDim2.new(1, 0, 0, 38), BackgroundColor3=colors.card, Text="",
+    PlaceholderText=tr("configName"), PlaceholderColor3=colors.muted,
     TextColor3=colors.text, Font=Enum.Font.Gotham, TextSize=12, ClearTextOnFocus=false
 }, configSection)
-round(configNameBox, 8)
-create("UIPadding", {PaddingLeft=UDim.new(0, 10), PaddingRight=UDim.new(0, 10)}, configNameBox)
+round(configNameBox, 8); create("UIPadding", {PaddingLeft=UDim.new(0, 10), PaddingRight=UDim.new(0, 10)}, configNameBox)
 registerTheme(configNameBox, function(c) configNameBox.BackgroundColor3 = c.card end)
 table.insert(textObjects, {object=configNameBox, key="configName"})
 
@@ -1484,51 +1364,28 @@ create("UIListLayout", {Padding=UDim.new(0, 6), SortOrder=Enum.SortOrder.LayoutO
 local function applyConfig(data, name, showNotif)
     if type(data) ~= "table" then return end
     if showNotif then notify(tr("notifLoadingConfig", name or selectedConfig), 1.4) end
-    for k, entry in pairs(configSchema) do
-        if k ~= "freeCam" and data[k] ~= nil then
-            entry.set(data[k])
-        end
-    end
-    syncPaletteUI()
-    refreshESP()
-    updateTheme()
-    refreshLanguage()
-    fitScale()
-    if showNotif then
-        task.delay(0.3, function() notify(tr("notifConfigLoaded", name or selectedConfig), 2.0) end)
-    end
+    for k, entry in pairs(configSchema) do if k ~= "freeCam" and data[k] ~= nil then entry.set(data[k]) end end
+    syncPaletteUI(); refreshESP(); updateTheme(); refreshLanguage(); fitScale()
+    if showNotif then task.delay(0.3, function() notify(tr("notifConfigLoaded", name or selectedConfig), 2.0) end) end
 end
 
 local function refreshConfigList()
-    for _, child in ipairs(configList:GetChildren()) do
-        if child:IsA("TextButton") then child:Destroy() end
-    end
-    local names = {}
-    for k in pairs(configs) do table.insert(names, k) end
-    table.sort(names)
+    for _, child in ipairs(configList:GetChildren()) do if child:IsA("TextButton") then child:Destroy() end end
+    local names = {}; for k in pairs(configs) do table.insert(names, k) end; table.sort(names)
     for i, name in ipairs(names) do
         local btn = create("TextButton", {
-            Size=UDim2.new(1, 0, 0, 32),
-            BackgroundColor3=name==selectedConfig and colors.accent or colors.card,
+            Size=UDim2.new(1, 0, 0, 32), BackgroundColor3=name==selectedConfig and colors.accent or colors.card,
             Text=name, TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=11, LayoutOrder=i, AutoButtonColor=false
         }, configList)
-        round(btn, 8)
-        btn.MouseButton1Click:Connect(function()
-            selectedConfig = name
-            refreshConfigList()
-            saveConfigsToDisk()
-            applyConfig(configs[name], name, true)
-        end)
+        round(btn, 8); addPressBounce(btn, 0.97)
+        btn.MouseButton1Click:Connect(function() selectedConfig=name; refreshConfigList(); saveConfigsToDisk(); applyConfig(configs[name], name, true) end)
     end
 end
 
 local function cfgBtn(key, cb)
-    local btn = create("TextButton", {
-        Size=UDim2.new(1, 0, 0, 36), BackgroundColor3=colors.card,
-        Text=tr(key), TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=10, AutoButtonColor=false
-    }, configSection)
-    round(btn, 8)
-    registerTheme(btn, function(c) tween(btn, 0.18, {BackgroundColor3 = c.card}) end)
+    local btn = create("TextButton", {Size=UDim2.new(1, 0, 0, 36), BackgroundColor3=colors.card, Text=tr(key), TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=10, AutoButtonColor=false}, configSection)
+    round(btn, 8); addPressBounce(btn, 0.97)
+    registerTheme(btn, function(c) tween(btn, 0.25, {BackgroundColor3 = c.card}) end)
     table.insert(textObjects, {object=btn, key=key})
     btn.MouseButton1Click:Connect(cb)
 end
@@ -1536,29 +1393,15 @@ end
 cfgBtn("createConfig", function()
     local name = configNameBox.Text:match("^%s*(.-)%s*$")
     if name == "" or #name > 32 then return end
-    configs[name] = configs[name] or captureConfig()
-    selectedConfig = name
-    configNameBox.Text = ""
-    refreshConfigList()
-    saveConfigsToDisk()
-    notify(tr("notifConfigCreated", name), 1.8)
+    configs[name] = configs[name] or captureConfig(); selectedConfig = name; configNameBox.Text = ""
+    refreshConfigList(); saveConfigsToDisk(); notify(tr("notifConfigCreated", name), 1.8)
 end)
-cfgBtn("manualSave", function()
-    configs[selectedConfig] = captureConfig()
-    saveConfigsToDisk()
-    notify(tr("notifConfigSaved", selectedConfig), 1.8)
-end)
-cfgBtn("manualLoad", function()
-    if configs[selectedConfig] then applyConfig(configs[selectedConfig], selectedConfig, true) end
-end)
+cfgBtn("manualSave", function() configs[selectedConfig] = captureConfig(); saveConfigsToDisk(); notify(tr("notifConfigSaved", selectedConfig), 1.8) end)
+cfgBtn("manualLoad", function() if configs[selectedConfig] then applyConfig(configs[selectedConfig], selectedConfig, true) end end)
 cfgBtn("deleteConfig", function()
     if selectedConfig == "Default" or not configs[selectedConfig] then return end
-    local del = selectedConfig
-    configs[selectedConfig] = nil
-    selectedConfig = "Default"
-    refreshConfigList()
-    saveConfigsToDisk()
-    notify(tr("notifConfigDeleted", del), 1.8)
+    local del = selectedConfig; configs[selectedConfig] = nil; selectedConfig = "Default"
+    refreshConfigList(); saveConfigsToDisk(); notify(tr("notifConfigDeleted", del), 1.8)
 end)
 
 makeToggle(configSection, "saveConfig", function(e) autoSaveEnabled = e; saveConfigsToDisk() end, autoSaveEnabled)
@@ -1567,7 +1410,7 @@ makeToggle(configSection, "loadConfig", function(e) autoLoadEnabled = e; saveCon
 refreshConfigList()
 if autoLoadEnabled then applyConfig(configs[selectedConfig], selectedConfig, true) end
 
--- === DRAG & LAUNCHER ===
+-- === DRAG & КВАДРАТНЫЙ ЛАУНЧЕР ===
 do
     local dragging, dragStart, startPos = false, nil, nil
     header.InputBegan:Connect(function(input)
@@ -1586,25 +1429,44 @@ end
 
 local launcher = create("TextButton", {
     Name="ArtHUB_Launcher", AnchorPoint=Vector2.new(0, 0.5),
-    Position=UDim2.new(0, 16, 0.5, 0), Size=UDim2.fromOffset(132, 44),
-    BackgroundColor3=colors.panel, Text="+  ArtHUB",
-    TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=14, Visible=false, AutoButtonColor=false
+    Position=UDim2.new(0, 18, 0.5, 0), Size=UDim2.fromOffset(52, 52),
+    BackgroundColor3=colors.panel, Text="A",
+    TextColor3=colors.text, Font=Enum.Font.GothamBlack, TextSize=20,
+    Visible=false, AutoButtonColor=false
 }, gui)
-round(launcher, 12)
-local launcherStroke = stroke(launcher, colors.accent, 0.4, 1.2)
+round(launcher, 14)
+addPressBounce(launcher, 0.88)
+local launcherGrad = create("UIGradient", {Rotation=135, Color=ColorSequence.new(colors.card, colors.panel)}, launcher)
+local launcherScale = create("UIScale", {Scale=0.8}, launcher)
+local launcherStroke = stroke(launcher, colors.accent, 0.3, 1.4)
 registerTheme(launcher, function(c)
-    tween(launcher, 0.18, {BackgroundColor3 = c.panel})
-    launcherStroke.Color = c.accent
+    launcherGrad.Color = ColorSequence.new(c.card, c.panel)
+    tween(launcherStroke, 0.25, {Color = c.accent})
 end)
 
 minimize.MouseButton1Click:Connect(function()
-    tween(main, 0.18, {Position=UDim2.new(main.Position.X.Scale, main.Position.X.Offset, main.Position.Y.Scale, main.Position.Y.Offset + 24)})
-    task.delay(0.18, function() main.Visible = false; launcher.Visible = true end)
+    local curPos = main.Position
+    tween(mainScale, 0.28, {Scale = 0.84}, Enum.EasingStyle.Quint)
+    tween(main, 0.28, {Position = UDim2.new(curPos.X.Scale, curPos.X.Offset, curPos.Y.Scale, curPos.Y.Offset + 26)}, Enum.EasingStyle.Quint)
+    task.delay(0.28, function()
+        main.Visible = false
+        launcher.Visible = true
+        launcherScale.Scale = 0.72
+        tween(launcherScale, 0.32, {Scale = 1}, Enum.EasingStyle.Back)
+    end)
 end)
+
 launcher.MouseButton1Click:Connect(function()
-    launcher.Visible = false; main.Visible = true; fitScale()
-    main.Position = UDim2.new(0.5, 22, 0.5, 36)
-    tween(main, 0.25, {Position=UDim2.new(0.5, 22, 0.5, 18)})
+    tween(launcherScale, 0.16, {Scale = 0.82}, Enum.EasingStyle.Quad)
+    task.delay(0.14, function()
+        launcher.Visible = false
+        main.Visible = true
+        fitScale()
+        main.Position = UDim2.new(0.5, 22, 0.5, 38)
+        mainScale.Scale = 0.88
+        tween(main, 0.36, {Position = UDim2.new(0.5, 22, 0.5, 18)}, Enum.EasingStyle.Quint)
+        tween(mainScale, 0.36, {Scale = 1}, Enum.EasingStyle.Quint)
+    end)
 end)
 
 player.CharacterAdded:Connect(function(char)
@@ -1623,6 +1485,7 @@ refreshLanguage()
 syncPaletteUI()
 applyFOV(state.fov)
 fitScale()
+tween(mainScale, 0.42, {Scale = 1}, Enum.EasingStyle.Quint)
 if workspace.CurrentCamera then
     workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitScale)
 end
