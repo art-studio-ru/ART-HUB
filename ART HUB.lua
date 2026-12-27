@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
 local TeleportService = game:GetService("TeleportService")
 local GuiService = game:GetService("GuiService")
+local CoreGui = game:GetService("CoreGui")
 
 local VirtualUser = nil
 pcall(function()
@@ -125,7 +126,8 @@ local translations = {
 		actionSpectate="Spectate", actionTeleport="Teleport", actionFling="Fling",
 		spectating="Spectating: %s",
 		notifTeleported="Teleported to %s",
-		notifFlingDone="Fling applied to %s",
+		notifFlingStart="Flinging %s until out of bounds...",
+		notifFlingDone="Fling finished for %s",
 		notifFlingFail="Target unavailable for fling",
 		serverSection="SERVER ACTIONS",
 		rejoin="REJOIN SERVER", serverHop="SERVER HOP",
@@ -165,7 +167,8 @@ local translations = {
 		actionSpectate="Следить", actionTeleport="Телепорт", actionFling="Флинг",
 		spectating="Наблюдаем за: %s",
 		notifTeleported="Телепорт к %s",
-		notifFlingDone="Флинг применён к %s",
+		notifFlingStart="Флингуем %s до вылета за карту...",
+		notifFlingDone="Флинг завершён: %s",
 		notifFlingFail="Цель недоступна для флинга",
 		serverSection="ДЕЙСТВИЯ СЕРВЕРА",
 		rejoin="ПЕРЕЗАЙТИ (REJOIN)", serverHop="СМЕНИТЬ СЕРВЕР",
@@ -304,11 +307,11 @@ end
 
 -- === ГЛАВНОЕ ОКНО ===
 local main = create("Frame", {
-	Name="Main", AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(0.5, 22, 0.5, 18),
+	Name="Main", AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(0.5, 0, 0.5, 0),
 	Size=UDim2.fromOffset(820, 530), BackgroundColor3=colors.bg, BorderSizePixel=0, ClipsDescendants=false, ZIndex=10
 }, gui)
 round(main, 16)
-local mainScale = create("UIScale", {Scale=0.92}, main)
+local mainScale = create("UIScale", {Scale=0.96}, main)
 local mainStroke = stroke(main, colors.border, 0.45, 1.2)
 registerTheme(main, function(c)
 	tween(main, 0.24, {BackgroundColor3 = c.bg})
@@ -407,8 +410,8 @@ local function switchPage(name)
 		local isTarget = pageName == name
 		if isTarget then
 			page.Visible = true
-			page.Position = UDim2.fromOffset(0, 10)
-			tween(page, 0.26, {Position = UDim2.fromOffset(0, 0)}, Enum.EasingStyle.Quint)
+			page.Position = UDim2.fromOffset(0, 8)
+			tween(page, 0.24, {Position = UDim2.fromOffset(0, 0)}, Enum.EasingStyle.Quint)
 		else
 			page.Visible = false
 		end
@@ -747,6 +750,7 @@ local freeCamConn, freeCamTouchConn, freeCamToggle = nil, nil, nil
 local freeCamPos, freeCamYaw, freeCamPitch = nil, 0, 0
 local frozenRoot, oldRootAnchored = nil, nil
 local spectateTarget, selectedPlayer, stopSpectate, refreshSpectateList = nil, nil, nil, nil
+local avatarCache = {}
 
 local function unfreezeCharacter()
 	if frozenRoot and frozenRoot.Parent and oldRootAnchored ~= nil then frozenRoot.Anchored = oldRootAnchored end
@@ -905,20 +909,25 @@ local function teleportToPlayer(targetPlayer)
 	notify(tr("notifTeleported", targetPlayer.DisplayName or targetPlayer.Name), 1.8)
 end
 
-local flingBusy = false
+local flingBusy, flingStopRequested = false, false
 local function flingPlayer(targetPlayer)
 	if flingBusy or not targetPlayer or targetPlayer == player then return end
 	local myChar, myRoot, myHum = player.Character, getRoot(), getHumanoid()
 	local theirChar = targetPlayer.Character
 	local theirRoot = theirChar and theirChar:FindFirstChild("HumanoidRootPart")
-	if not myChar or not myRoot or not myHum or not theirRoot then
+	local theirHum = theirChar and theirChar:FindFirstChildOfClass("Humanoid")
+	if not myChar or not myRoot or not myHum or not theirRoot or not theirHum or theirHum.Health <= 0 then
 		notify(tr("notifFlingFail"), 1.8); return
 	end
+
 	flingBusy = true
+	flingStopRequested = false
 	if state.freeCam then freeCamToggle.Set(false); stopFreeCam() end
 	unfreezeCharacter()
 
 	local savedCF = myRoot.CFrame
+	local originPos = theirRoot.Position
+	local fallLimit = workspace.FallenPartsDestroyHeight or -500
 	local savedCollisions = {}
 	for _, part in ipairs(myChar:GetDescendants()) do
 		if part:IsA("BasePart") then savedCollisions[part] = part.CanCollide; part.CanCollide = false end
@@ -926,25 +935,19 @@ local function flingPlayer(targetPlayer)
 
 	local att = create("Attachment", {}, myRoot)
 	local lv = create("LinearVelocity", {Attachment0=att, RelativeTo=Enum.ActuatorRelativeTo.World, MaxForce=math.huge, VectorVelocity=Vector3.zero}, myRoot)
-	local av = create("AngularVelocity", {Attachment0=att, RelativeTo=Enum.ActuatorRelativeTo.World, MaxTorque=math.huge, AngularVelocity=Vector3.new(0, 4500, 0)}, myRoot)
+	local av = create("AngularVelocity", {Attachment0=att, RelativeTo=Enum.ActuatorRelativeTo.World, MaxTorque=math.huge, AngularVelocity=Vector3.new(0, 6500, 0)}, myRoot)
 
 	local startClock = os.clock()
+	local finished = false
 	local conn
-	conn = RunService.Heartbeat:Connect(function()
-		if os.clock() - startClock > 1.35 or not theirRoot.Parent or not myRoot.Parent then
-			conn:Disconnect(); return
-		end
-		local predicted = theirRoot.Position + theirRoot.AssemblyLinearVelocity * 0.14
-		myRoot.CFrame = CFrame.new(predicted) * CFrame.Angles(math.sin(os.clock() * 35) * 1.2, os.clock() * 28, 0)
-		local toTarget = (predicted - myRoot.Position)
-		lv.VectorVelocity = (toTarget.Magnitude > 0.2 and toTarget.Unit * 240 or Vector3.zero) + Vector3.new(0, 95, 0)
-	end)
 
-	task.delay(1.4, function()
+	local function cleanup()
+		if finished then return end
+		finished = true
 		if conn and conn.Connected then conn:Disconnect() end
-		if lv then lv:Destroy() end
-		if av then av:Destroy() end
-		if att then att:Destroy() end
+		if lv and lv.Parent then lv:Destroy() end
+		if av and av.Parent then av:Destroy() end
+		if att and att.Parent then att:Destroy() end
 		if myRoot and myRoot.Parent then
 			myRoot.AssemblyLinearVelocity = Vector3.zero
 			myRoot.AssemblyAngularVelocity = Vector3.zero
@@ -955,6 +958,31 @@ local function flingPlayer(targetPlayer)
 		end
 		flingBusy = false
 		notify(tr("notifFlingDone", targetPlayer.DisplayName or targetPlayer.Name), 1.8)
+	end
+
+	notify(tr("notifFlingStart", targetPlayer.DisplayName or targetPlayer.Name), 2.0)
+
+	conn = RunService.Heartbeat:Connect(function()
+		if flingStopRequested or not myRoot or not myRoot.Parent or not theirRoot or not theirRoot.Parent then
+			cleanup(); return
+		end
+		if theirHum.Health <= 0 or os.clock() - startClock > 8.0 then
+			cleanup(); return
+		end
+		local tPos = theirRoot.Position
+		local outOfBounds = (tPos.Y <= fallLimit + 35) or ((tPos - originPos).Magnitude >= 650)
+		if outOfBounds then
+			cleanup(); return
+		end
+		for _, part in ipairs(myChar:GetDescendants()) do
+			if part:IsA("BasePart") then part.CanCollide = false end
+		end
+		local predicted = tPos + theirRoot.AssemblyLinearVelocity * 0.16
+		local spin = os.clock() * 36
+		myRoot.CFrame = CFrame.new(predicted) * CFrame.Angles(math.sin(spin) * 1.35, spin, math.cos(spin) * 0.8)
+		local dir = (predicted - myRoot.Position)
+		local push = dir.Magnitude > 0.2 and dir.Unit * 320 or Vector3.zero
+		lv.VectorVelocity = push + Vector3.new(0, 145, 0)
 	end)
 end
 
@@ -966,9 +994,25 @@ btnTeleport.MouseButton1Click:Connect(function() if selectedPlayer then teleport
 btnFling.MouseButton1Click:Connect(function() if selectedPlayer then flingPlayer(selectedPlayer) end end)
 stopSpectateBtn.MouseButton1Click:Connect(stopSpectate)
 
+local function loadAvatarAsync(userId, img)
+	if avatarCache[userId] then
+		if img and img.Parent then img.Image = avatarCache[userId] end
+		return
+	end
+	task.spawn(function()
+		local ok, content = pcall(function()
+			return Players:GetUserThumbnailAsync(userId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+		end)
+		if ok and type(content) == "string" and content ~= "" then
+			avatarCache[userId] = content
+			if img and img.Parent then img.Image = content end
+		end
+	end)
+end
+
 refreshSpectateList = function()
 	for _, child in ipairs(playerListFrame:GetChildren()) do
-		if child:IsA("TextButton") or child:IsA("TextLabel") then child:Destroy() end
+		if child:IsA("Frame") or child:IsA("TextButton") or child:IsA("TextLabel") then child:Destroy() end
 	end
 	local list = {}
 	for _, p in ipairs(Players:GetPlayers()) do if p ~= player then table.insert(list, p) end end
@@ -985,15 +1029,32 @@ refreshSpectateList = function()
 		local isSelected = selectedPlayer == p
 		local isSpect = spectateTarget == p
 		local suffix = isSpect and " [CAM]" or ""
-		local btn = create("TextButton", {
-			Size=UDim2.new(1, 0, 0, 34),
+
+		local row = create("TextButton", {
+			Size=UDim2.new(1, 0, 0, 40),
 			BackgroundColor3=isSelected and colors.accent or colors.card,
 			BackgroundTransparency=0.1,
-			Text=((p.DisplayName ~= p.Name) and (p.DisplayName .. " (@" .. p.Name .. ")") or p.Name) .. suffix,
-			TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=11, LayoutOrder=i, AutoButtonColor=false
+			Text="", LayoutOrder=i, AutoButtonColor=false
 		}, playerListFrame)
-		btn:SetAttribute("BaseTransparency", 0.1); round(btn, 8); polishButton(btn, {pressScale=0.97, hoverAlpha=0.1})
-		btn.MouseButton1Click:Connect(function() selectedPlayer = p; refreshPlayerStatus(); refreshSpectateList() end)
+		row:SetAttribute("BaseTransparency", 0.1); round(row, 10); polishButton(row, {pressScale=0.98, hoverAlpha=0.1})
+
+		local avatar = create("ImageLabel", {
+			AnchorPoint=Vector2.new(0, 0.5), Position=UDim2.fromOffset(6, 0.5),
+			Size=UDim2.fromOffset(28, 28), BackgroundColor3=colors.panel, BorderSizePixel=0, Image=""
+		}, row)
+		avatar.Position = UDim2.new(0, 6, 0.5, 0)
+		roundLocked(avatar, 999)
+		stroke(avatar, colors.border, 0.45, 1)
+		loadAvatarAsync(p.UserId, avatar)
+
+		create("TextLabel", {
+			Position=UDim2.fromOffset(42, 0), Size=UDim2.new(1, -50, 1, 0), BackgroundTransparency=1,
+			Text=((p.DisplayName ~= p.Name) and (p.DisplayName .. " (@" .. p.Name .. ")") or p.Name) .. suffix,
+			TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=11,
+			TextXAlignment=Enum.TextXAlignment.Left, TextTruncate=Enum.TextTruncate.AtEnd
+		}, row)
+
+		row.MouseButton1Click:Connect(function() selectedPlayer = p; refreshPlayerStatus(); refreshSpectateList() end)
 	end
 	refreshPlayerStatus()
 end
@@ -1158,11 +1219,8 @@ end
 makeServerBtn("rejoin", function()
 	notify(tr("notifRejoining"), 2.2)
 	pcall(function()
-		if game.JobId and game.JobId ~= "" then
-			TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player)
-		else
-			TeleportService:Teleport(game.PlaceId, player)
-		end
+		if game.JobId and game.JobId ~= "" then TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player)
+		else TeleportService:Teleport(game.PlaceId, player) end
 	end)
 end)
 
@@ -1188,11 +1246,8 @@ makeServerBtn("serverHop", function()
 			end)
 		end
 		local ok = pcall(function()
-			if targetJobId then
-				TeleportService:TeleportToPlaceInstance(game.PlaceId, targetJobId, player)
-			else
-				TeleportService:Teleport(game.PlaceId, player)
-			end
+			if targetJobId then TeleportService:TeleportToPlaceInstance(game.PlaceId, targetJobId, player)
+			else TeleportService:Teleport(game.PlaceId, player) end
 		end)
 		if not ok then notify(tr("notifServerHopFail"), 2.4) end
 	end)
@@ -1262,20 +1317,46 @@ local function applyCornerRadius(px)
 end
 
 local scaleSection = section(settingsPage, "interface")
-local launcher -- вперёд объявляем для автопозиционирования
+local launcher
+
+local function measureExtraTopbarRightPx()
+	local maxRight = 0
+	local function scan(container)
+		if not container then return end
+		pcall(function()
+			for _, obj in ipairs(container:GetDescendants()) do
+				if (obj:IsA("TextButton") or obj:IsA("ImageButton")) and obj.Visible then
+					local absPos = obj.AbsolutePosition
+					local absSize = obj.AbsoluteSize
+					if absSize.X >= 20 and absSize.Y >= 20 and absPos.Y <= 72 and absPos.X >= 90 and absPos.X <= 620 then
+						local n = obj.Name:lower()
+						if not n:find("chat") and not n:find("menu") and not n:find("unibar") and not n:find("arthub") then
+							maxRight = math.max(maxRight, absPos.X + absSize.X)
+						end
+					end
+				end
+			end
+		end)
+	end
+	scan(playerGui)
+	scan(CoreGui)
+	return maxRight
+end
 
 local function positionTopbarLauncher()
 	if not launcher then return end
-	local cam = workspace.CurrentCamera
-	local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
 	local s = math.max(uiScale.Scale, 0.01)
-	local insetMin = Vector2.zero
-	pcall(function() insetMin = GuiService:GetGuiInset() end)
-	local sizePx = UserInputService.TouchEnabled and 38 or 36
-	local topPx = math.max(insetMin.Y, 8) + (sizePx * 0.5)
-	-- Справа от системных кнопок Roblox в левом верхнем углу (с запасом под инвентарь/меню)
-	local leftPx = math.max(insetMin.X + 186, 196)
-	if vp.X < 640 then leftPx = math.max(insetMin.X + 146, 156) end
+	local insetMin, insetMax = Vector2.zero, Vector2.zero
+	pcall(function() insetMin, insetMax = GuiService:GetGuiInset() end)
+	local barH = math.max(insetMax.Y - insetMin.Y, 36)
+	local sizePx = math.clamp(barH - 4, 34, 42)
+	local topPx = insetMin.Y + (barH * 0.5)
+
+	-- База после системного меню и чата, затем сдвиг за любые доп. иконки в верхнем баре
+	local baseRight = math.max(insetMin.X + 148, 174)
+	local extraRight = measureExtraTopbarRightPx()
+	local leftPx = math.max(baseRight, extraRight > 0 and (extraRight + 14) or baseRight) + (sizePx * 0.5)
+
 	launcher.AnchorPoint = Vector2.new(0.5, 0.5)
 	launcher.Size = UDim2.fromOffset(sizePx / s, sizePx / s)
 	launcher.Position = UDim2.fromOffset(leftPx / s, topPx / s)
@@ -1383,67 +1464,68 @@ if autoLoadEnabled and configs[selectedConfig] then
 	autoSaveToggle.Set(autoSaveEnabled); autoLoadToggle.Set(autoLoadEnabled)
 end
 
--- === DRAG & КРУГЛАЯ КНОПКА TOPBAR ===
-local defaultMainPos = UDim2.new(0.5, 22, 0.5, 18)
+-- === DRAG & ПЛАВНАЯ АНИМАЦИЯ В TOPBAR ===
 local isAnimatingMenu = false
+local userOffset = Vector2.zero
+
+local function getCenteredMainPos()
+	local s = math.max(uiScale.Scale, 0.01)
+	local cam = workspace.CurrentCamera
+	local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+	return UDim2.fromOffset((vp.X * 0.5 + userOffset.X) / s, (vp.Y * 0.5 + userOffset.Y) / s)
+end
 
 do
-	local dragging, dragStart, startPos = false, nil, nil
+	local dragging, dragStart, startOffset = false, nil, Vector2.zero
 	header.InputBegan:Connect(function(input)
 		if isAnimatingMenu then return end
 		if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
-			dragging = true; dragStart = input.Position; startPos = main.Position
+			dragging = true; dragStart = input.Position; startOffset = userOffset
 			input.Changed:Connect(function() if input.UserInputState==Enum.UserInputState.End then dragging = false end end)
 		end
 	end)
 	UserInputService.InputChanged:Connect(function(input)
 		if dragging and (input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch) then
 			local delta = input.Position - dragStart
-			main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+			userOffset = startOffset + Vector2.new(delta.X, delta.Y)
+			main.Position = getCenteredMainPos()
 		end
 	end)
 end
 
 launcher = create("TextButton", {
 	Name="ARTHUB_Launcher", AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.fromOffset(220, 28),
-	Size=UDim2.fromOffset(42, 42), BackgroundColor3=colors.panel, BackgroundTransparency=0.08,
-	Text="A", TextColor3=colors.text, Font=Enum.Font.GothamBlack, TextSize=17,
+	Size=UDim2.fromOffset(40, 40), BackgroundColor3=colors.panel, BackgroundTransparency=0.14,
+	Text="A", TextColor3=colors.text, Font=Enum.Font.GothamBlack, TextSize=16,
 	Visible=false, AutoButtonColor=false, ZIndex=95
 }, gui)
-launcher:SetAttribute("BaseTransparency", 0.08)
+launcher:SetAttribute("BaseTransparency", 0.14)
 roundLocked(launcher, 999)
 polishButton(launcher, {pressScale=0.88, hoverAlpha=0.06})
-local launcherStroke = stroke(launcher, colors.border, 0.35, 1.4)
+local launcherStroke = stroke(launcher, colors.border, 0.35, 1.3)
 registerTheme(launcher, function(c) tween(launcher, 0.22, {BackgroundColor3 = c.panel}); tween(launcherStroke, 0.22, {Color = c.border}) end)
 positionTopbarLauncher()
-
-local function getLauncherTargetOffset()
-	positionTopbarLauncher()
-	return launcher.Position
-end
-local function setMainTransparency(alpha)
-	main.BackgroundTransparency = alpha
-	mainStroke.Transparency = math.clamp(alpha + 0.45, 0, 1)
-end
 
 minimize.MouseButton1Click:Connect(function()
 	if isAnimatingMenu or not main.Visible then return end
 	isAnimatingMenu = true
-	local prevAnchor, prevPos = main.AnchorPoint, main.Position
-	local absCenter = main.AbsolutePosition + main.AbsoluteSize * 0.5
-	local s = math.max(uiScale.Scale, 0.01)
-	main.AnchorPoint = Vector2.new(0.5, 0.5)
-	main.Position = UDim2.fromOffset(absCenter.X / s, absCenter.Y / s)
-	local targetPos = getLauncherTargetOffset()
-	tween(mainScale, 0.34, {Scale = 0.08}, Enum.EasingStyle.Back, Enum.EasingDirection.In)
-	local moveTween = tween(main, 0.34, {Position = targetPos}, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-	tween(main, 0.28, {BackgroundTransparency = 0.92}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	positionTopbarLauncher()
+
+	local targetPos = launcher.Position
+	tween(mainScale, 0.32, {Scale = 0.04}, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+	local moveTween = tween(main, 0.32, {Position = targetPos}, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+	tween(main, 0.26, {BackgroundTransparency = 0.96}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 	tween(mainStroke, 0.24, {Transparency = 1}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+
 	local function finish()
-		main.Visible = false; main.AnchorPoint = prevAnchor; main.Position = prevPos; setMainTransparency(0)
-		positionTopbarLauncher(); launcher.Visible = true
+		main.Visible = false
+		main.Position = getCenteredMainPos()
+		main.BackgroundTransparency = 0
+		mainStroke.Transparency = 0.45
+		positionTopbarLauncher()
+		launcher.Visible = true
 		local ls = launcher:FindFirstChildOfClass("UIScale")
-		if ls then ls.Scale = 1.24; tween(ls, 0.24, {Scale = 1}, Enum.EasingStyle.Back, Enum.EasingDirection.Out) end
+		if ls then ls.Scale = 1.18; tween(ls, 0.22, {Scale = 1}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out) end
 		isAnimatingMenu = false
 	end
 	if moveTween then moveTween.Completed:Connect(finish) else finish() end
@@ -1452,25 +1534,36 @@ end)
 launcher.MouseButton1Click:Connect(function()
 	if isAnimatingMenu then return end
 	isAnimatingMenu = true
+	positionTopbarLauncher()
+
 	local ls = launcher:FindFirstChildOfClass("UIScale")
-	if ls then tween(ls, 0.12, {Scale = 0.86}, Enum.EasingStyle.Quad) end
-	task.delay(0.1, function()
-		launcher.Visible = false; fitScale()
-		local s = math.max(uiScale.Scale, 0.01)
-		local cam = workspace.CurrentCamera; local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
-		local finalPos = UDim2.fromOffset((vp.X * 0.5 + 22) / s, (vp.Y * 0.5 + 18) / s)
-		main.AnchorPoint = Vector2.new(0.5, 0.5); main.Position = getLauncherTargetOffset()
-		mainScale.Scale = 0.08; main.BackgroundTransparency = 0.92; mainStroke.Transparency = 1; main.Visible = true
-		tween(mainScale, 0.36, {Scale = 1}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-		tween(main, 0.26, {BackgroundTransparency = 0}, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-		tween(mainStroke, 0.28, {Transparency = 0.45}, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-		local openTween = tween(main, 0.36, {Position = finalPos}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-		local function done() main.Position = defaultMainPos; isAnimatingMenu = false end
+	if ls then tween(ls, 0.1, {Scale = 0.88}, Enum.EasingStyle.Quad) end
+
+	task.delay(0.09, function()
+		launcher.Visible = false
+		fitScale()
+		local targetPos = getCenteredMainPos()
+		main.Position = launcher.Position
+		mainScale.Scale = 0.04
+		main.BackgroundTransparency = 0.96
+		mainStroke.Transparency = 1
+		main.Visible = true
+
+		tween(mainScale, 0.34, {Scale = 1}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+		tween(main, 0.28, {BackgroundTransparency = 0}, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		tween(mainStroke, 0.3, {Transparency = 0.45}, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		local openTween = tween(main, 0.34, {Position = targetPos}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+
+		local function done()
+			main.Position = getCenteredMainPos()
+			isAnimatingMenu = false
+		end
 		if openTween then openTween.Completed:Connect(done) else done() end
 	end)
 end)
 
 player.CharacterAdded:Connect(function(char)
+	flingStopRequested = true
 	stopFlight(); stopNoClip(); stopInfJump(); stopFreeCam()
 	flyToggle.Set(false); noclipToggle.Set(false); infJumpToggle.Set(false); freeCamToggle.Set(false)
 	task.defer(function()
@@ -1482,9 +1575,16 @@ end)
 
 switchPage("Player")
 updateTheme(); refreshLanguage(); syncPaletteUI(); applyCornerRadius(state.cornerRadius); applyFOV(state.fov); fitScale()
+main.Position = getCenteredMainPos()
 refreshSpectateList()
-tween(mainScale, 0.38, {Scale = 1}, Enum.EasingStyle.Quint)
+tween(mainScale, 0.34, {Scale = 1}, Enum.EasingStyle.Quint)
 if workspace.CurrentCamera then workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitScale) end
 pcall(function() GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(positionTopbarLauncher) end)
+task.spawn(function()
+	while gui and gui.Parent do
+		task.wait(1.5)
+		if launcher and launcher.Visible then positionTopbarLauncher() end
+	end
+end)
 
 print("ART HUB loaded successfully")
