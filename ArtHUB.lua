@@ -908,8 +908,6 @@ local function startFreeCam()
         if h then moveDir=h.MoveDirection end
 
         local cf=cam.CFrame
-        local forward=cf.LookVector*moveDir.Z
-        local right=cf.RightVector*moveDir.X
         local vertical=0
         if UserInputService:IsKeyDown(Enum.KeyCode.E) or UserInputService:IsKeyDown(Enum.KeyCode.Space) then
             vertical+=1
@@ -918,9 +916,13 @@ local function startFreeCam()
             vertical-=1
         end
 
+        local flatLook=Vector3.new(cf.LookVector.X,0,cf.LookVector.Z)
+        local flatRight=Vector3.new(cf.RightVector.X,0,cf.RightVector.Z)
+        flatLook=flatLook.Magnitude>0.001 and flatLook.Unit or Vector3.new(0,0,-1)
+        flatRight=flatRight.Magnitude>0.001 and flatRight.Unit or Vector3.new(1,0,0)
+
         local speed=math.max(state.flySpeed, 40)
-        local delta=(cf.LookVector*moveDir:Dot(Vector3.new(cf.LookVector.X,0,cf.LookVector.Z).Unit)
-            + cf.RightVector*moveDir:Dot(Vector3.new(cf.RightVector.X,0,cf.RightVector.Z).Unit))
+        local delta=(cf.LookVector*moveDir:Dot(flatLook) + cf.RightVector*moveDir:Dot(flatRight))
         if delta.Magnitude>0.01 or vertical~=0 then
             local dir=(delta+Vector3.new(0,vertical,0))
             if dir.Magnitude>1 then dir=dir.Unit end
