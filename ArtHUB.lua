@@ -8,6 +8,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
+local VirtualUser = game:GetService("VirtualUser")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -55,10 +56,15 @@ local hasFS = type(writefile) == "function"
 
 local translations = {
     English = {
-        player="PLAYER", esp="ESP", settings="SETTING",
+        player="PLAYER", visuals="VISUALS", esp="ESP", settings="SETTING",
         movement="MOVEMENT", abilities="ABILITIES",
         speed="WalkSpeed", jump="JumpPower", flyspeed="Fly Speed",
-        fly="Fly", noclip="NoClip", appearance="APPEARANCE",
+        fly="Fly", noclip="NoClip", infJump="Infinity Jump", antiAfk="Anti-AFK",
+        camera="CAMERA", fov="Field of View", freeCam="Free Cam",
+        spectate="Spectate", stopSpectate="Stop spectating",
+        playerList="Players on server", noPlayers="No other players",
+        spectating="Spectating: %s",
+        appearance="APPEARANCE",
         theme="Choose your theme", language="Language",
         on="ON", off="OFF", reset="RESET", interface="Interface scale",
         espPlayers="Players", espNPCs="NPCs",
@@ -81,10 +87,15 @@ local translations = {
         notifConfigDeleted="Config deleted: %s",
     },
     Russian = {
-        player="ИГРОК", esp="ESP", settings="НАСТРОЙКИ",
+        player="ИГРОК", visuals="ВИЗУАЛЫ", esp="ESP", settings="НАСТРОЙКИ",
         movement="ПЕРЕДВИЖЕНИЕ", abilities="ВОЗМОЖНОСТИ",
         speed="Скорость ходьбы", jump="Сила прыжка",
         flyspeed="Скорость полёта", fly="Полёт", noclip="Ноуклип",
+        infJump="Бесконечный прыжок", antiAfk="Анти-АФК",
+        camera="КАМЕРА", fov="Угол обзора (FOV)", freeCam="Свободная камера",
+        spectate="Наблюдение", stopSpectate="Вернуться к себе",
+        playerList="Игроки на сервере", noPlayers="Других игроков нет",
+        spectating="Наблюдаем за: %s",
         appearance="ОФОРМЛЕНИЕ", theme="Выбери тему",
         language="Язык", on="ВКЛ", off="ВЫКЛ", reset="СБРОС",
         interface="Размер интерфейса",
@@ -113,6 +124,8 @@ local translations = {
 local state = {
     language="Russian", theme="Midnight", scale=0.8,
     speed=16, jump=50, flySpeed=80, flying=false, noclip=false,
+    infJump=false, antiAfk=false,
+    fov=70, freeCam=false,
     espEnabled=false, espPlayers=true, espNPCs=true,
     espFillTransparency=0.45, espOutlineTransparency=0,
     espColor=Color3.fromRGB(0,170,255),
@@ -179,7 +192,7 @@ local notifHolder = create("Frame", {
     Name = "Notifications",
     AnchorPoint = Vector2.new(1, 1),
     Position = UDim2.new(1, -20, 1, -20),
-    Size = UDim2.new(0, 320, 0, 260),
+    Size = UDim2.new(0, 320, 1, -40),
     BackgroundTransparency = 1,
     ZIndex = 100
 }, gui)
@@ -187,23 +200,30 @@ local notifHolder = create("Frame", {
 create("UIListLayout", {
     Padding = UDim.new(0, 10),
     VerticalAlignment = Enum.VerticalAlignment.Bottom,
+    HorizontalAlignment = Enum.HorizontalAlignment.Right,
     SortOrder = Enum.SortOrder.LayoutOrder
 }, notifHolder)
 
 local notifOrder = 0
 local function notify(title, duration)
-    duration = duration or 2.2
+    duration = duration or 2.5
     notifOrder += 1
 
-    local card = create("Frame", {
+    local wrapper = create("Frame", {
         Size = UDim2.new(1, 0, 0, 56),
-        Position = UDim2.new(1.25, 0, 0, 0),
+        BackgroundTransparency = 1,
+        LayoutOrder = notifOrder,
+        ZIndex = 100
+    }, notifHolder)
+
+    local card = create("Frame", {
+        Size = UDim2.new(1, 0, 1, 0),
+        Position = UDim2.new(1.15, 0, 0, 0),
         BackgroundColor3 = colors.panel,
         BorderSizePixel = 0,
-        LayoutOrder = notifOrder,
         ClipsDescendants = true,
         ZIndex = 101
-    }, notifHolder)
+    }, wrapper)
     round(card, 13)
     local cardStroke = stroke(card, colors.accent, 0.25)
 
@@ -227,7 +247,7 @@ local function notify(title, duration)
         Position = UDim2.fromOffset(14, 0),
         Size = UDim2.new(1, -28, 1, -3),
         BackgroundTransparency = 1,
-        Text = title,
+        Text = tostring(title),
         TextColor3 = colors.text,
         Font = Enum.Font.GothamBold,
         TextSize = 12,
@@ -240,11 +260,11 @@ local function notify(title, duration)
     tween(barFill, duration, {Size = UDim2.new(0, 0, 1, 0)}, Enum.EasingStyle.Linear)
 
     task.delay(duration, function()
-        if not card or not card.Parent then return end
+        if not wrapper or not wrapper.Parent then return end
         tween(cardStroke, 0.2, {Transparency = 1})
-        local out = tween(card, 0.24, {Position = UDim2.new(1.25, 0, 0, 0)})
+        local out = tween(card, 0.24, {Position = UDim2.new(1.15, 0, 0, 0)})
         out.Completed:Connect(function()
-            if card and card.Parent then card:Destroy() end
+            if wrapper and wrapper.Parent then wrapper:Destroy() end
         end)
     end)
 end
@@ -320,6 +340,7 @@ local function makePage(name)
 end
 
 local playerPage=makePage("Player")
+local visualsPage=makePage("Visuals")
 local espPage=makePage("ESP")
 local settingsPage=makePage("Settings")
 
@@ -366,8 +387,9 @@ local function makeNav(name,key,order)
 end
 
 makeNav("Player","player",1)
-makeNav("ESP","esp",2)
-makeNav("Settings","settings",3)
+makeNav("Visuals","visuals",2)
+makeNav("ESP","esp",3)
+makeNav("Settings","settings",4)
 
 local textObjects={}
 local function keyedLabel(parent,key,height,bold)
@@ -418,8 +440,10 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-local function makeSlider(parent,key,getValue,setValue,defaultValue,maxValue)
+local function makeSlider(parent,key,getValue,setValue,defaultValue,maxValue,minValue)
+    minValue=minValue or 0
     maxValue=maxValue or 500
+    local span=math.max(maxValue-minValue,1)
     local row=create("Frame",{Size=UDim2.new(1,0,0,73),BackgroundTransparency=1},parent)
     keyedLabel(row,key,22,false)
     local value=create("TextLabel",{
@@ -441,7 +465,7 @@ local function makeSlider(parent,key,getValue,setValue,defaultValue,maxValue)
         BackgroundColor3=colors.card,BorderSizePixel=0
     },row)
     round(track,8)
-    local fraction=math.clamp(getValue()/maxValue,0,1)
+    local fraction=math.clamp((getValue()-minValue)/span,0,1)
     local fill=create("Frame",{
         Name="AccentFill",Size=UDim2.new(fraction,0,1,0),
         BackgroundColor3=colors.accent,BorderSizePixel=0
@@ -454,15 +478,17 @@ local function makeSlider(parent,key,getValue,setValue,defaultValue,maxValue)
     },track)
     round(knob,20)
     local function setUI(n)
-        n=math.clamp(math.floor(n+0.5),0,maxValue)
+        n=math.clamp(math.floor(n+0.5),minValue,maxValue)
         setValue(n)
         value.Text=tostring(n)
-        fill.Size=UDim2.new(n/maxValue,0,1,0)
-        knob.Position=UDim2.new(n/maxValue,0,0.5,0)
+        local f=(n-minValue)/span
+        fill.Size=UDim2.new(f,0,1,0)
+        knob.Position=UDim2.new(f,0,0.5,0)
     end
     local function update(x)
         local width=math.max(track.AbsoluteSize.X,1)
-        setUI(math.clamp((x-track.AbsolutePosition.X)/width,0,1)*maxValue)
+        local alpha=math.clamp((x-track.AbsolutePosition.X)/width,0,1)
+        setUI(minValue+alpha*span)
     end
     track.InputBegan:Connect(function(input)
         if input.UserInputType==Enum.UserInputType.MouseButton1
@@ -477,10 +503,11 @@ local function makeSlider(parent,key,getValue,setValue,defaultValue,maxValue)
     end)
     return {
         Set = function(n)
-            n=math.clamp(math.floor(n+0.5),0,maxValue)
+            n=math.clamp(math.floor(n+0.5),minValue,maxValue)
             value.Text=tostring(n)
-            fill.Size=UDim2.new(n/maxValue,0,1,0)
-            knob.Position=UDim2.new(n/maxValue,0,0.5,0)
+            local f=(n-minValue)/span
+            fill.Size=UDim2.new(f,0,1,0)
+            knob.Position=UDim2.new(f,0,0.5,0)
         end
     }
 end
@@ -636,7 +663,8 @@ local function bindSlider(parent, key, opts)
             end
         end,
         defaultVal,
-        maxVal
+        maxVal,
+        minVal
     )
 
     configBindings[key] = {
@@ -782,6 +810,261 @@ local function startNoClip()
 end
 local noclipToggle=makeToggle(abilities,"noclip",function(enabled)
     if enabled then startNoClip() else stopNoClip() end
+end)
+
+-- INFINITY JUMP
+local infJumpConnection, lastJumpTime = nil, 0
+local function stopInfJump()
+    if infJumpConnection then infJumpConnection:Disconnect(); infJumpConnection=nil end
+end
+local function startInfJump()
+    stopInfJump()
+    infJumpConnection=UserInputService.JumpRequest:Connect(function()
+        if not state.infJump then return end
+        local now=os.clock()
+        if now-lastJumpTime<0.14 then return end
+        lastJumpTime=now
+        local h=getHumanoid()
+        if h and h.Health>0 then
+            h:ChangeState(Enum.HumanoidStateType.Jumping)
+        end
+    end)
+end
+local infJumpToggle=bindToggle(abilities, "infJump", {
+    default = false,
+    onChange = function(enabled)
+        if enabled then startInfJump() else stopInfJump() end
+    end
+})
+
+-- ANTI-AFK
+local antiAfkConnection
+local function stopAntiAfk()
+    if antiAfkConnection then antiAfkConnection:Disconnect(); antiAfkConnection=nil end
+end
+local function startAntiAfk()
+    stopAntiAfk()
+    antiAfkConnection=player.Idled:Connect(function()
+        if not state.antiAfk then return end
+        pcall(function()
+            VirtualUser:CaptureController()
+            VirtualUser:ClickButton2(Vector2.zero)
+        end)
+    end)
+end
+local antiAfkToggle=bindToggle(abilities, "antiAfk", {
+    default = false,
+    onChange = function(enabled)
+        if enabled then startAntiAfk() else stopAntiAfk() end
+    end
+})
+
+-- VISUALS PAGE
+local cameraSection=section(visualsPage,"camera")
+
+local function applyFOV(v)
+    local camera=workspace.CurrentCamera
+    if camera then camera.FieldOfView=v end
+end
+
+bindSlider(cameraSection, "fov", {
+    default = 70, min = 30, max = 120,
+    onChange = function(v) applyFOV(v) end
+})
+
+local freeCamConnection, freeCamPos, freeCamToggle = nil, nil, nil
+local spectateTarget, stopSpectate, refreshSpectateList = nil, nil, nil
+
+local function stopFreeCam()
+    state.freeCam=false
+    if freeCamConnection then freeCamConnection:Disconnect(); freeCamConnection=nil end
+    freeCamPos=nil
+    local camera=workspace.CurrentCamera
+    if camera then
+        camera.CameraType=Enum.CameraType.Custom
+        local h=getHumanoid()
+        if h then camera.CameraSubject=h end
+        camera.FieldOfView=state.fov
+    end
+end
+
+local function startFreeCam()
+    local camera=workspace.CurrentCamera
+    if not camera then return false end
+    if stopSpectate then stopSpectate() end
+    state.freeCam=true
+    freeCamPos=camera.CFrame.Position
+    camera.CameraType=Enum.CameraType.Scriptable
+
+    freeCamConnection=RunService.RenderStepped:Connect(function(dt)
+        if not state.freeCam then stopFreeCam(); return end
+        local cam=workspace.CurrentCamera
+        if not cam then return end
+        cam.CameraType=Enum.CameraType.Scriptable
+        cam.FieldOfView=state.fov
+
+        local moveDir=Vector3.zero
+        local h=getHumanoid()
+        if h then moveDir=h.MoveDirection end
+
+        local cf=cam.CFrame
+        local forward=cf.LookVector*moveDir.Z
+        local right=cf.RightVector*moveDir.X
+        local vertical=0
+        if UserInputService:IsKeyDown(Enum.KeyCode.E) or UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+            vertical+=1
+        end
+        if UserInputService:IsKeyDown(Enum.KeyCode.Q) or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+            vertical-=1
+        end
+
+        local speed=math.max(state.flySpeed, 40)
+        local delta=(cf.LookVector*moveDir:Dot(Vector3.new(cf.LookVector.X,0,cf.LookVector.Z).Unit)
+            + cf.RightVector*moveDir:Dot(Vector3.new(cf.RightVector.X,0,cf.RightVector.Z).Unit))
+        if delta.Magnitude>0.01 or vertical~=0 then
+            local dir=(delta+Vector3.new(0,vertical,0))
+            if dir.Magnitude>1 then dir=dir.Unit end
+            freeCamPos+=dir*speed*math.max(dt,0)
+        end
+
+        local yaw,pitch=cf:ToEulerAnglesYXZ()
+        cam.CFrame=CFrame.fromEulerAnglesYXZ(pitch,yaw,0)+freeCamPos
+    end)
+    return true
+end
+
+freeCamToggle=bindToggle(cameraSection, "freeCam", {
+    default = false,
+    autoSave = false,
+    onChange = function(enabled)
+        if enabled then
+            if not startFreeCam() then error("Camera is not ready") end
+        else
+            stopFreeCam()
+        end
+    end
+})
+
+local spectateSection=section(visualsPage,"spectate")
+local spectateStatus=create("TextLabel",{
+    Size=UDim2.new(1,0,0,22),BackgroundTransparency=1,
+    Text=tr("spectate"),TextColor3=colors.accent,
+    Font=Enum.Font.GothamBold,TextSize=12,
+    TextXAlignment=Enum.TextXAlignment.Left
+},spectateSection)
+
+local stopSpectateBtn=create("TextButton",{
+    Size=UDim2.new(1,0,0,36),BackgroundColor3=colors.card,
+    Text=tr("stopSpectate"),TextColor3=colors.text,
+    Font=Enum.Font.GothamBold,TextSize=11,AutoButtonColor=false
+},spectateSection)
+round(stopSpectateBtn,9)
+table.insert(textObjects,{object=stopSpectateBtn,key="stopSpectate"})
+
+keyedLabel(spectateSection,"playerList",20,true).TextColor3=colors.muted
+
+local playerListFrame=create("Frame",{
+    Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,
+    BackgroundTransparency=1
+},spectateSection)
+create("UIListLayout",{
+    Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder
+},playerListFrame)
+
+stopSpectate = function()
+    spectateTarget=nil
+    spectateStatus.Text=tr("spectate")
+    local camera=workspace.CurrentCamera
+    if camera and not state.freeCam then
+        camera.CameraType=Enum.CameraType.Custom
+        local h=getHumanoid()
+        if h then camera.CameraSubject=h end
+    end
+    if refreshSpectateList then refreshSpectateList() end
+end
+
+local function startSpectate(targetPlayer)
+    if not targetPlayer or targetPlayer==player then return end
+    if state.freeCam then
+        freeCamToggle.Set(false)
+        stopFreeCam()
+    end
+    spectateTarget=targetPlayer
+    spectateStatus.Text=tr("spectating", targetPlayer.DisplayName or targetPlayer.Name)
+    local camera=workspace.CurrentCamera
+    local char=targetPlayer.Character
+    local hum=char and char:FindFirstChildOfClass("Humanoid")
+    if camera and hum then
+        camera.CameraType=Enum.CameraType.Custom
+        camera.CameraSubject=hum
+    end
+    if refreshSpectateList then refreshSpectateList() end
+end
+
+stopSpectateBtn.MouseButton1Click:Connect(stopSpectate)
+
+refreshSpectateList = function()
+    for _,child in ipairs(playerListFrame:GetChildren()) do
+        if child:IsA("TextButton") or child:IsA("TextLabel") then
+            child:Destroy()
+        end
+    end
+
+    local list={}
+    for _,p in ipairs(Players:GetPlayers()) do
+        if p~=player then table.insert(list,p) end
+    end
+    table.sort(list,function(a,b) return a.Name:lower()<b.Name:lower() end)
+
+    if #list==0 then
+        create("TextLabel",{
+            Size=UDim2.new(1,0,0,30),BackgroundTransparency=1,
+            Text=tr("noPlayers"),TextColor3=colors.muted,
+            Font=Enum.Font.Gotham,TextSize=12,
+            TextXAlignment=Enum.TextXAlignment.Left
+        },playerListFrame)
+        return
+    end
+
+    for i,p in ipairs(list) do
+        local isSelected = spectateTarget==p
+        local btn=create("TextButton",{
+            Size=UDim2.new(1,0,0,34),
+            BackgroundColor3=isSelected and colors.accent or colors.card,
+            Text=(p.DisplayName~=p.Name) and (p.DisplayName.." (@"..p.Name..")") or p.Name,
+            TextColor3=colors.text,Font=Enum.Font.GothamBold,
+            TextSize=11,LayoutOrder=i,AutoButtonColor=false
+        },playerListFrame)
+        round(btn,8)
+        btn.MouseButton1Click:Connect(function()
+            if spectateTarget==p then
+                stopSpectate()
+            else
+                startSpectate(p)
+            end
+        end)
+    end
+end
+
+Players.PlayerAdded:Connect(refreshSpectateList)
+Players.PlayerRemoving:Connect(function(p)
+    if spectateTarget==p then stopSpectate() end
+    refreshSpectateList()
+end)
+
+RunService.RenderStepped:Connect(function()
+    local camera=workspace.CurrentCamera
+    if not camera then return end
+    if spectateTarget and not state.freeCam then
+        local char=spectateTarget.Character
+        local hum=char and char:FindFirstChildOfClass("Humanoid")
+        if hum and camera.CameraSubject~=hum then
+            camera.CameraType=Enum.CameraType.Custom
+            camera.CameraSubject=hum
+        end
+    elseif not state.freeCam and camera.FieldOfView~=state.fov then
+        camera.FieldOfView=state.fov
+    end
 end)
 
 -- ESP PAGE
@@ -1179,9 +1462,11 @@ local function refreshLanguage()
         end
     end
     navLabels.Player.Text=tr("player")
+    navLabels.Visuals.Text=tr("visuals")
     navLabels.ESP.Text=tr("esp")
     navLabels.Settings.Text=tr("settings")
     languageButton.Text=state.language=="Russian" and "Русский     ▾" or "English     ▾"
+    refreshSpectateList()
 end
 
 bindState("language", "Russian", {
@@ -1570,8 +1855,12 @@ launcher.MouseButton1Click:Connect(openMenu)
 player.CharacterAdded:Connect(function(char)
     stopFlight()
     stopNoClip()
+    stopInfJump()
+    stopFreeCam()
     flyToggle.Set(false)
     noclipToggle.Set(false)
+    infJumpToggle.Set(false)
+    freeCamToggle.Set(false)
     task.defer(function()
         local h=char:WaitForChild("Humanoid",10)
         if h then
@@ -1579,12 +1868,15 @@ player.CharacterAdded:Connect(function(char)
             h.UseJumpPower=true
             h.JumpPower=state.jump
         end
+        applyFOV(state.fov)
     end)
 end)
 
 switchPage("Player")
 updateTheme()
 refreshLanguage()
+refreshSpectateList()
+applyFOV(state.fov)
 fitScale()
 if workspace.CurrentCamera then
     workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitScale)
