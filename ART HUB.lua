@@ -1023,7 +1023,6 @@ local function startFreeCam()
 
 	freeCamTouchConn = UserInputService.TouchMoved:Connect(function(touch, gameProcessed)
 		if not state.freeCam then return end
-		-- Игнорируем виртуальный джойстик в левом нижнем углу
 		local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
 		local inJoystickZone = touch.Position.X < vp.X * 0.42 and touch.Position.Y > vp.Y * 0.45
 		if gameProcessed and inJoystickZone then return end
@@ -1210,7 +1209,7 @@ workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
 	task.defer(function() applyFOV(state.fov) end)
 end)
 
--- === ESP ===
+-- === ESP (ИГРОКИ + NPC) ===
 local espCard = section(espPage, "esp")
 keyedLabel(espCard, "espDescription", 24, false)
 
@@ -1220,8 +1219,13 @@ local rainbowEnabled, rainbowConn = false, nil
 local function isPlayerCharacter(model) return Players:GetPlayerFromCharacter(model) ~= nil end
 local function validESPModel(model)
 	if not model or not model:IsA("Model") or model == player.Character then return false end
-	if not model:FindFirstChildOfClass("Humanoid") then return false end
-	return isPlayerCharacter(model) and state.espPlayers or state.espNPCs
+	if model:IsDescendantOf(playerGui) then return false end
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	if not hum then return false end
+	if isPlayerCharacter(model) then
+		return state.espPlayers == true
+	end
+	return state.espNPCs == true
 end
 local function updateHighlight(model)
 	local h = espHighlights[model]
@@ -1232,27 +1236,52 @@ local function updateHighlight(model)
 end
 local function addESP(model)
 	if not state.espEnabled or not validESPModel(model) or espHighlights[model] then return end
-	local h = Instance.new("Highlight")
-	h.Name = "ARTHUB_ESP"; h.Adornee = model; h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+	local h = model:FindFirstChild("ARTHUB_ESP")
+	if not h then
+		h = Instance.new("Highlight")
+		h.Name = "ARTHUB_ESP"
+		h.Adornee = model
+		h.Parent = model
+	end
+	h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
 	h.FillColor = state.espColor; h.OutlineColor = state.espOutlineColor
 	h.FillTransparency = state.espFillTransparency; h.OutlineTransparency = state.espOutlineTransparency
-	h.Parent = model; espHighlights[model] = h
+	h.Enabled = true
+	espHighlights[model] = h
 end
-local function removeESP(model) local h = espHighlights[model]; if h then h:Destroy(); espHighlights[model] = nil end end
-local function clearESP() for m, h in pairs(espHighlights) do if h then h:Destroy() end; espHighlights[m] = nil end end
+local function removeESP(model)
+	local h = espHighlights[model]
+	if h then
+		if h.Parent then h:Destroy() end
+		espHighlights[model] = nil
+	end
+end
+local function clearESP()
+	for m, h in pairs(espHighlights) do
+		if h and h.Parent then h:Destroy() end
+		espHighlights[m] = nil
+	end
+end
 local function scanESP()
 	for _, p in ipairs(Players:GetPlayers()) do
 		if p ~= player and p.Character then addESP(p.Character) end
 	end
 	if state.espNPCs then
-		for _, obj in ipairs(workspace:GetChildren()) do
-			if obj:IsA("Model") and validESPModel(obj) then addESP(obj) end
+		for _, obj in ipairs(workspace:GetDescendants()) do
+			if obj:IsA("Humanoid") then
+				local model = obj.Parent
+				if model and model:IsA("Model") and validESPModel(model) then
+					addESP(model)
+				end
+			end
 		end
 	end
 end
 local function refreshESP()
 	if not state.espEnabled then clearESP(); return end
-	for m in pairs(espHighlights) do if not m.Parent or not validESPModel(m) then removeESP(m) else updateHighlight(m) end end
+	for m in pairs(espHighlights) do
+		if not m.Parent or not validESPModel(m) then removeESP(m) else updateHighlight(m) end
+	end
 	scanESP()
 end
 
@@ -1369,10 +1398,20 @@ end
 local espRainbowToggle = makeToggle(espCard, "espRainbow", function(enabled) setRainbowState(enabled); triggerAutoSave() end, false)
 bindState("espRainbow", false, {get=function() return rainbowEnabled end, apply=function(v) espRainbowToggle.Set(v == true); setRainbowState(v == true) end})
 
-workspace.ChildAdded:Connect(function(obj)
-	if obj:IsA("Model") then task.delay(0.2, function() if obj.Parent then addESP(obj) end end) end
+workspace.DescendantAdded:Connect(function(obj)
+	if not state.espEnabled or not state.espNPCs then return end
+	if obj:IsA("Humanoid") then
+		local model = obj.Parent
+		task.delay(0.2, function()
+			if model and model:IsA("Model") and model.Parent and validESPModel(model) then
+				addESP(model)
+			end
+		end)
+	end
 end)
-workspace.ChildRemoved:Connect(removeESP)
+workspace.DescendantRemoving:Connect(function(obj)
+	if obj:IsA("Model") and espHighlights[obj] then removeESP(obj) end
+end)
 local function connectESPPlayer(p)
 	if p == player then return end
 	p.CharacterAdded:Connect(function(c) task.wait(0.35); addESP(c) end)
@@ -1589,10 +1628,14 @@ if autoLoadEnabled and configs[selectedConfig] then
 	autoLoadToggle.Set(autoLoadEnabled)
 end
 
--- === DRAG & ЛАУНЧЕР ===
+-- === DRAG & ЛАУНЧЕР (АНИМАЦИЯ ЗАСАСЫВАНИЯ В КНОПКУ А) ===
+local defaultMainPos = UDim2.new(0.5, 22, 0.5, 18)
+local isAnimatingMenu = false
+
 do
 	local dragging, dragStart, startPos = false, nil, nil
 	header.InputBegan:Connect(function(input)
+		if isAnimatingMenu then return end
 		if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
 			dragging = true; dragStart = input.Position; startPos = main.Position
 			input.Changed:Connect(function() if input.UserInputState==Enum.UserInputState.End then dragging = false end end)
@@ -1622,29 +1665,100 @@ registerTheme(launcher, function(c)
 	tween(launcherStroke, 0.22, {Color = c.border})
 end)
 
+local function getLauncherTargetOffset()
+	local cam = workspace.CurrentCamera
+	local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+	local s = math.max(uiScale.Scale, 0.01)
+	local lx = (18 + 26) / s
+	local ly = (vp.Y * 0.5) / s
+	return UDim2.fromOffset(lx, ly)
+end
+
+local function setMainTransparency(alpha)
+	main.BackgroundTransparency = alpha
+	mainStroke.Transparency = math.clamp(alpha + 0.45, 0, 1)
+end
+
 minimize.MouseButton1Click:Connect(function()
-	local curPos = main.Position
-	tween(mainScale, 0.26, {Scale = 0.86}, Enum.EasingStyle.Quint)
-	tween(main, 0.26, {Position = UDim2.new(curPos.X.Scale, curPos.X.Offset, curPos.Y.Scale, curPos.Y.Offset + 22)}, Enum.EasingStyle.Quint)
-	task.delay(0.26, function()
+	if isAnimatingMenu or not main.Visible then return end
+	isAnimatingMenu = true
+
+	local prevAnchor = main.AnchorPoint
+	local prevPos = main.Position
+	local absCenter = main.AbsolutePosition + main.AbsoluteSize * 0.5
+	local s = math.max(uiScale.Scale, 0.01)
+
+	main.AnchorPoint = Vector2.new(0.5, 0.5)
+	main.Position = UDim2.fromOffset(absCenter.X / s, absCenter.Y / s)
+	local targetPos = getLauncherTargetOffset()
+
+	tween(mainScale, 0.34, {Scale = 0.08}, Enum.EasingStyle.Back, Enum.EasingDirection.In)
+	local moveTween = tween(main, 0.34, {Position = targetPos}, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+	tween(main, 0.28, {BackgroundTransparency = 0.92}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	tween(mainStroke, 0.24, {Transparency = 1}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+
+	if moveTween then
+		moveTween.Completed:Connect(function()
+			main.Visible = false
+			main.AnchorPoint = prevAnchor
+			main.Position = prevPos
+			setMainTransparency(0)
+
+			launcher.Visible = true
+			local ls = launcher:FindFirstChildOfClass("UIScale")
+			if ls then
+				ls.Scale = 1.24
+				tween(ls, 0.24, {Scale = 1}, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+			end
+			isAnimatingMenu = false
+		end)
+	else
 		main.Visible = false
+		main.AnchorPoint = prevAnchor
+		main.Position = prevPos
+		setMainTransparency(0)
 		launcher.Visible = true
-		local ls = launcher:FindFirstChildOfClass("UIScale")
-		if ls then ls.Scale = 0.78; tween(ls, 0.28, {Scale = 1}, Enum.EasingStyle.Quint) end
-	end)
+		isAnimatingMenu = false
+	end
 end)
 
 launcher.MouseButton1Click:Connect(function()
+	if isAnimatingMenu then return end
+	isAnimatingMenu = true
+
 	local ls = launcher:FindFirstChildOfClass("UIScale")
-	if ls then tween(ls, 0.14, {Scale = 0.84}, Enum.EasingStyle.Quad) end
-	task.delay(0.14, function()
+	if ls then tween(ls, 0.12, {Scale = 0.86}, Enum.EasingStyle.Quad) end
+
+	task.delay(0.1, function()
 		launcher.Visible = false
-		main.Visible = true
 		fitScale()
-		main.Position = UDim2.new(0.5, 22, 0.5, 34)
-		mainScale.Scale = 0.9
-		tween(main, 0.34, {Position = UDim2.new(0.5, 22, 0.5, 18)}, Enum.EasingStyle.Quint)
-		tween(mainScale, 0.34, {Scale = 1}, Enum.EasingStyle.Quint)
+
+		local s = math.max(uiScale.Scale, 0.01)
+		local cam = workspace.CurrentCamera
+		local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+		local finalPos = UDim2.fromOffset((vp.X * 0.5 + 22) / s, (vp.Y * 0.5 + 18) / s)
+
+		main.AnchorPoint = Vector2.new(0.5, 0.5)
+		main.Position = getLauncherTargetOffset()
+		mainScale.Scale = 0.08
+		main.BackgroundTransparency = 0.92
+		mainStroke.Transparency = 1
+		main.Visible = true
+
+		tween(mainScale, 0.36, {Scale = 1}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+		tween(main, 0.26, {BackgroundTransparency = 0}, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		tween(mainStroke, 0.28, {Transparency = 0.45}, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		local openTween = tween(main, 0.36, {Position = finalPos}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+
+		if openTween then
+			openTween.Completed:Connect(function()
+				main.Position = defaultMainPos
+				isAnimatingMenu = false
+			end)
+		else
+			main.Position = defaultMainPos
+			isAnimatingMenu = false
+		end
 	end)
 end)
 
