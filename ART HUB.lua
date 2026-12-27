@@ -1,7 +1,6 @@
 --[[
 ART HUB
-LocalScript / Executor
-]]
+LocalScript / Exe
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
