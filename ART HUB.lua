@@ -968,7 +968,7 @@ end
 bindSlider(cameraSection, "fov", {default=70, min=30, max=120, onChange=applyFOV})
 bindSlider(cameraSection, "freeCamSpeed", {default=55, min=10, max=250})
 
-local freeCamConn, freeCamToggle = nil, nil
+local freeCamConn, freeCamTouchConn, freeCamToggle = nil, nil, nil
 local freeCamPos, freeCamYaw, freeCamPitch = nil, 0, 0
 local frozenRoot, oldRootAnchored = nil, nil
 local spectateTarget, stopSpectate, refreshSpectateList = nil, nil, nil
@@ -994,6 +994,7 @@ end
 local function stopFreeCam()
 	state.freeCam = false
 	if freeCamConn then freeCamConn:Disconnect(); freeCamConn = nil end
+	if freeCamTouchConn then freeCamTouchConn:Disconnect(); freeCamTouchConn = nil end
 	freeCamPos = nil
 	unfreezeCharacter()
 	local cam = workspace.CurrentCamera
@@ -1009,6 +1010,7 @@ local function startFreeCam()
 	local cam = workspace.CurrentCamera
 	if not cam then return false end
 	if stopSpectate then stopSpectate() end
+	stopFreeCam()
 	state.freeCam = true
 	freezeCharacter()
 
@@ -1019,6 +1021,20 @@ local function startFreeCam()
 	freeCamPitch = math.asin(math.clamp(look.Y, -0.92, 0.92))
 	cam.CameraType = Enum.CameraType.Scriptable
 
+	freeCamTouchConn = UserInputService.TouchMoved:Connect(function(touch, gameProcessed)
+		if not state.freeCam then return end
+		-- Игнорируем виртуальный джойстик в левом нижнем углу
+		local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+		local inJoystickZone = touch.Position.X < vp.X * 0.42 and touch.Position.Y > vp.Y * 0.45
+		if gameProcessed and inJoystickZone then return end
+		local d = touch.Delta
+		freeCamYaw -= d.X * 0.0055
+		freeCamPitch = math.clamp(freeCamPitch - d.Y * 0.0055, -1.35, 1.35)
+	end)
+
+	local lastMousePos = UserInputService:GetMouseLocation()
+	local hasMouseBaseline = false
+
 	freeCamConn = RunService.RenderStepped:Connect(function(dt)
 		if not state.freeCam then stopFreeCam(); return end
 		local camera = workspace.CurrentCamera
@@ -1026,10 +1042,26 @@ local function startFreeCam()
 		camera.CameraType = Enum.CameraType.Scriptable
 		camera.FieldOfView = state.fov
 
-		local deltaInput = UserInputService:GetMouseDelta()
-		if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter or UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
-			freeCamYaw -= deltaInput.X * 0.004
-			freeCamPitch = math.clamp(freeCamPitch - deltaInput.Y * 0.004, -1.35, 1.35)
+		if not UserInputService.TouchEnabled or UserInputService.MouseEnabled then
+			local delta = UserInputService:GetMouseDelta()
+			local rmb = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+			local locked = UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
+				or UserInputService.MouseBehavior == Enum.MouseBehavior.LockCurrentPosition
+
+			if locked or rmb then
+				freeCamYaw -= delta.X * 0.004
+				freeCamPitch = math.clamp(freeCamPitch - delta.Y * 0.004, -1.35, 1.35)
+				hasMouseBaseline = false
+			else
+				local mousePos = UserInputService:GetMouseLocation()
+				if hasMouseBaseline and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+					local d = mousePos - lastMousePos
+					freeCamYaw -= d.X * 0.0045
+					freeCamPitch = math.clamp(freeCamPitch - d.Y * 0.0045, -1.35, 1.35)
+				end
+				lastMousePos = mousePos
+				hasMouseBaseline = true
+			end
 		end
 
 		local rotCF = CFrame.fromEulerAnglesYXZ(freeCamPitch, freeCamYaw, 0)
