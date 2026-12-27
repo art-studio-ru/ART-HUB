@@ -31,11 +31,10 @@ local cornerRegistry = {}
 local function applyCornerRadius(radius)
 	local r = math.clamp(tonumber(radius) or 13, 0, 28)
 	for _, entry in ipairs(cornerRegistry) do
-		local corner = entry.corner
-		if corner and corner.Parent then
-			local mult = entry.mult or 1
-			local cap = entry.max or 28
-			corner.CornerRadius = UDim.new(0, math.clamp(math.floor(r * mult + 0.5), 0, cap))
+		local c = entry.corner
+		if c and c.Parent then
+			local v = math.clamp(math.floor(r * (entry.mult or 1) + 0.5), 0, entry.max or 28)
+			c.CornerRadius = UDim.new(0, v)
 		end
 	end
 end
@@ -271,7 +270,7 @@ end
 local main = create("Frame", {
 	Name="Main", AnchorPoint=Vector2.new(0.5, 0.5),
 	Position=UDim2.new(0.5, 22, 0.5, 18), Size=UDim2.fromOffset(820, 520),
-	BackgroundColor3=colors.bg, BorderSizePixel=0, ClipsDescendants=true
+	BackgroundColor3=colors.bg, BorderSizePixel=0, ClipsDescendants=true, ZIndex=10
 }, gui)
 round(main, 13, 1, 28)
 local mainBgGrad = create("UIGradient", {
@@ -294,26 +293,26 @@ registerTheme(main, function(c)
 end)
 
 local header = create("Frame", {
-	Size=UDim2.new(1, 0, 0, 58), BackgroundColor3=colors.panel, BackgroundTransparency=0.35, BorderSizePixel=0
+	Size=UDim2.new(1, 0, 0, 58), BackgroundColor3=colors.panel, BackgroundTransparency=0.35, BorderSizePixel=0, ZIndex=20
 }, main)
 registerTheme(header, function(c) header.BackgroundColor3 = c.panel end)
 local headerLine = create("Frame", {
 	AnchorPoint=Vector2.new(0, 1), Position=UDim2.new(0, 0, 1, 0),
-	Size=UDim2.new(1, 0, 0, 1), BackgroundColor3=colors.border, BackgroundTransparency=0.55, BorderSizePixel=0
+	Size=UDim2.new(1, 0, 0, 1), BackgroundColor3=colors.border, BackgroundTransparency=0.55, BorderSizePixel=0, ZIndex=21
 }, header)
 registerTheme(headerLine, function(c) headerLine.BackgroundColor3 = c.border end)
 
 local titleLbl = create("TextLabel", {
 	Position=UDim2.fromOffset(22, 0), Size=UDim2.new(0, 200, 1, 0),
 	BackgroundTransparency=1, Text="ART HUB", TextColor3=colors.text,
-	Font=Enum.Font.GothamBold, TextSize=20, TextXAlignment=Enum.TextXAlignment.Left
+	Font=Enum.Font.GothamBold, TextSize=20, TextXAlignment=Enum.TextXAlignment.Left, ZIndex=22
 }, header)
 registerTheme(titleLbl, function(c) titleLbl.TextColor3 = c.text end)
 
 local minimize = create("TextButton", {
 	AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, -16, 0.5, 0),
 	Size=UDim2.fromOffset(34, 34), BackgroundColor3=colors.card,
-	Text="—", TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=16, AutoButtonColor=false
+	Text="—", TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=16, AutoButtonColor=false, ZIndex=22
 }, header)
 round(minimize, 8, 8/13, 16)
 local minStroke = stroke(minimize, colors.border, 0.55, 1)
@@ -325,23 +324,23 @@ registerTheme(minimize, function(c)
 end)
 
 local body = create("Frame", {
-	Position=UDim2.fromOffset(0, 59), Size=UDim2.new(1, 0, 1, -59), BackgroundTransparency=1
+	Position=UDim2.fromOffset(0, 59), Size=UDim2.new(1, 0, 1, -59), BackgroundTransparency=1, ZIndex=15
 }, main)
 
 local sidebar = create("Frame", {
-	Size=UDim2.new(0, 194, 1, 0), BackgroundColor3=colors.panel, BackgroundTransparency=0.45, BorderSizePixel=0
+	Size=UDim2.new(0, 198, 1, 0), BackgroundColor3=colors.panel, BackgroundTransparency=0.25, BorderSizePixel=0, ZIndex=18
 }, body)
 registerTheme(sidebar, function(c) sidebar.BackgroundColor3 = c.panel end)
 local sideLine = create("Frame", {
 	AnchorPoint=Vector2.new(1, 0), Position=UDim2.new(1, 0, 0, 0),
-	Size=UDim2.new(0, 1, 1, 0), BackgroundColor3=colors.border, BackgroundTransparency=0.55, BorderSizePixel=0
+	Size=UDim2.new(0, 1, 1, 0), BackgroundColor3=colors.border, BackgroundTransparency=0.55, BorderSizePixel=0, ZIndex=19
 }, sidebar)
 registerTheme(sideLine, function(c) sideLine.BackgroundColor3 = c.border end)
-create("UIListLayout", {Padding=UDim.new(0, 5), SortOrder=Enum.SortOrder.LayoutOrder}, sidebar)
+create("UIListLayout", {Padding=UDim.new(0, 6), SortOrder=Enum.SortOrder.LayoutOrder}, sidebar)
 create("UIPadding", {PaddingTop=UDim.new(0, 12), PaddingLeft=UDim.new(0, 10), PaddingRight=UDim.new(0, 10)}, sidebar)
 
 local content = create("Frame", {
-	Position=UDim2.new(0, 195, 0, 0), Size=UDim2.new(1, -195, 1, 0), BackgroundTransparency=1
+	Position=UDim2.new(0, 199, 0, 0), Size=UDim2.new(1, -199, 1, 0), BackgroundTransparency=1, ZIndex=16
 }, body)
 
 local pages, navButtons, navLabels, navIndicators, navDots = {}, {}, {}, {}, {}
@@ -351,7 +350,7 @@ local function makePage(name)
 		Name=name, Size=UDim2.fromScale(1, 1),
 		BackgroundTransparency=1, BorderSizePixel=0,
 		ScrollBarThickness=3, ScrollBarImageColor3=colors.accent,
-		AutomaticCanvasSize=Enum.AutomaticSize.Y, CanvasSize=UDim2.new(), Visible=false
+		AutomaticCanvasSize=Enum.AutomaticSize.Y, CanvasSize=UDim2.new(), Visible=false, ZIndex=17
 	}, content)
 	registerTheme(page, function(c) page.ScrollBarImageColor3 = c.accent end)
 	create("UIPadding", {
@@ -374,7 +373,7 @@ local function refreshNavColors()
 		local selected = pageName == currentPage
 		tween(button, 0.22, {
 			BackgroundColor3 = selected and colors.accent or colors.card,
-			BackgroundTransparency = selected and 0.16 or 0.72
+			BackgroundTransparency = selected and 0.14 or 0.55
 		})
 		tween(navLabels[pageName], 0.2, {TextColor3 = selected and colors.text or colors.muted})
 		local bar = navIndicators[pageName]
@@ -385,7 +384,7 @@ local function refreshNavColors()
 		local dot = navDots[pageName]
 		if dot then
 			dot.BackgroundColor3 = selected and colors.text or colors.accent
-			dot.BackgroundTransparency = selected and 0 or 0.45
+			dot.BackgroundTransparency = selected and 0 or 0.25
 		end
 	end
 end
@@ -413,42 +412,42 @@ end
 local function makeNav(name, key, order)
 	local button = create("TextButton", {
 		Name=name, Size=UDim2.new(1, 0, 0, 42),
-		BackgroundColor3=colors.card, BackgroundTransparency=0.72,
-		Text="", AutoButtonColor=false, LayoutOrder=order
+		BackgroundColor3=colors.card, BackgroundTransparency=0.55,
+		Text="", AutoButtonColor=false, LayoutOrder=order, ZIndex=20
 	}, sidebar)
 	round(button, 9, 9/13, 18)
 	addPress(button, 0.97)
-	local bStroke = stroke(button, colors.border, 0.78, 1)
+	local bStroke = stroke(button, colors.border, 0.65, 1)
 	registerTheme(button, function(c) bStroke.Color = c.border end)
 
 	local bar = create("Frame", {
 		AnchorPoint=Vector2.new(0, 0.5), Position=UDim2.new(0, 5, 0.5, 0),
-		Size=UDim2.new(0, 0, 0, 0), BackgroundColor3=colors.accent, BorderSizePixel=0
+		Size=UDim2.new(0, 0, 0, 0), BackgroundColor3=colors.accent, BorderSizePixel=0, ZIndex=21
 	}, button)
 	round(bar, 2, 2/13, 6)
 	navIndicators[name] = bar
 
 	local dot = create("Frame", {
 		AnchorPoint=Vector2.new(0, 0.5), Position=UDim2.new(0, 14, 0.5, 0),
-		Size=UDim2.fromOffset(6, 6), BackgroundColor3=colors.accent, BorderSizePixel=0
+		Size=UDim2.fromOffset(6, 6), BackgroundColor3=colors.accent, BorderSizePixel=0, ZIndex=21
 	}, button)
 	round(dot, 6, 1, 99)
 	navDots[name] = dot
 
 	local label = create("TextLabel", {
 		Position=UDim2.fromOffset(28, 0), Size=UDim2.new(1, -34, 1, 0),
-		BackgroundTransparency=1, Text=tr(key), TextColor3=colors.muted,
-		Font=Enum.Font.GothamBold, TextSize=12, TextXAlignment=Enum.TextXAlignment.Left
+		BackgroundTransparency=1, Text=tr(key), TextColor3=colors.text,
+		Font=Enum.Font.GothamBold, TextSize=12, TextXAlignment=Enum.TextXAlignment.Left, ZIndex=21
 	}, button)
 
 	navButtons[name] = button
 	navLabels[name] = label
 	button.MouseButton1Click:Connect(function() switchPage(name) end)
 	button.MouseEnter:Connect(function()
-		if currentPage ~= name then tween(button, 0.16, {BackgroundColor3=colors.card, BackgroundTransparency=0.38}) end
+		if currentPage ~= name then tween(button, 0.16, {BackgroundColor3=colors.card, BackgroundTransparency=0.25}) end
 	end)
 	button.MouseLeave:Connect(function()
-		if currentPage ~= name then tween(button, 0.16, {BackgroundColor3=colors.card, BackgroundTransparency=0.72}) end
+		if currentPage ~= name then tween(button, 0.16, {BackgroundColor3=colors.card, BackgroundTransparency=0.55}) end
 	end)
 end
 
@@ -463,7 +462,7 @@ local function keyedLabel(parent, key, height, bold)
 		Size=UDim2.new(1, 0, 0, height or 22), BackgroundTransparency=1,
 		Text=tr(key), TextColor3=colors.text,
 		Font=bold and Enum.Font.GothamBold or Enum.Font.GothamMedium,
-		TextSize=bold and 11 or 13, TextXAlignment=Enum.TextXAlignment.Left, TextWrapped=true
+		TextSize=bold and 11 or 13, TextXAlignment=Enum.TextXAlignment.Left, TextWrapped=true, ZIndex=18
 	}, parent)
 	table.insert(textObjects, {object=label, key=key})
 	return label
@@ -472,7 +471,7 @@ end
 local function section(parent, key)
 	local box = create("Frame", {
 		Size=UDim2.new(1, 0, 0, 48), AutomaticSize=Enum.AutomaticSize.Y,
-		BackgroundColor3=colors.panel, BorderSizePixel=0
+		BackgroundColor3=colors.panel, BorderSizePixel=0, ZIndex=18
 	}, parent)
 	round(box, 11, 11/13, 22)
 	local grad = create("UIGradient", {Rotation=165, Color=ColorSequence.new(colors.panel, colors.bg)}, box)
@@ -508,21 +507,21 @@ local function makeSlider(parent, key, getValue, setValue, defaultValue, maxValu
 	minValue = minValue or 0
 	maxValue = maxValue or 500
 	local span = math.max(maxValue - minValue, 1)
-	local row = create("Frame", {Size=UDim2.new(1, 0, 0, 60), BackgroundTransparency=1}, parent)
+	local row = create("Frame", {Size=UDim2.new(1, 0, 0, 60), BackgroundTransparency=1, ZIndex=19}, parent)
 	local lbl = keyedLabel(row, key, 22, false)
 	registerTheme(lbl, function(c) lbl.TextColor3 = c.text end)
 
 	local value = create("TextLabel", {
 		Position=UDim2.new(1, -46, 0, 0), Size=UDim2.fromOffset(46, 22),
 		BackgroundTransparency=1, Text=tostring(getValue()), TextColor3=colors.text,
-		Font=Enum.Font.GothamBold, TextSize=12, TextXAlignment=Enum.TextXAlignment.Right
+		Font=Enum.Font.GothamBold, TextSize=12, TextXAlignment=Enum.TextXAlignment.Right, ZIndex=20
 	}, row)
 	registerTheme(value, function(c) value.TextColor3 = c.text end)
 
 	local reset = create("TextButton", {
 		Position=UDim2.new(1, -108, 0, 1), Size=UDim2.fromOffset(56, 20),
 		BackgroundColor3=colors.card, Text=tr("reset"), TextColor3=colors.muted,
-		Font=Enum.Font.GothamBold, TextSize=9, AutoButtonColor=false
+		Font=Enum.Font.GothamBold, TextSize=9, AutoButtonColor=false, ZIndex=20
 	}, row)
 	round(reset, 6, 6/13, 12); addPress(reset, 0.92)
 	registerTheme(reset, function(c) reset.BackgroundColor3 = c.card; reset.TextColor3 = c.muted end)
@@ -530,19 +529,19 @@ local function makeSlider(parent, key, getValue, setValue, defaultValue, maxValu
 
 	local track = create("Frame", {
 		Position=UDim2.fromOffset(0, 36), Size=UDim2.new(1, 0, 0, 6),
-		BackgroundColor3=colors.card, BorderSizePixel=0
+		BackgroundColor3=colors.card, BorderSizePixel=0, ZIndex=20
 	}, row)
 	round(track, 6, 6/13, 10)
 	registerTheme(track, function(c) track.BackgroundColor3 = c.card end)
 
 	local fraction = math.clamp((getValue() - minValue) / span, 0, 1)
-	local fill = create("Frame", {Size=UDim2.new(fraction, 0, 1, 0), BackgroundColor3=colors.accent, BorderSizePixel=0}, track)
+	local fill = create("Frame", {Size=UDim2.new(fraction, 0, 1, 0), BackgroundColor3=colors.accent, BorderSizePixel=0, ZIndex=21}, track)
 	round(fill, 6, 6/13, 10)
 	registerTheme(fill, function(c) fill.BackgroundColor3 = c.accent end)
 
 	local knob = create("Frame", {
 		AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(fraction, 0, 0.5, 0),
-		Size=UDim2.fromOffset(15, 15), BackgroundColor3=Color3.new(1,1,1)
+		Size=UDim2.fromOffset(15, 15), BackgroundColor3=Color3.new(1,1,1), ZIndex=22
 	}, track)
 	round(knob, 20, 1, 99)
 
@@ -572,7 +571,7 @@ local function makeSlider(parent, key, getValue, setValue, defaultValue, maxValu
 end
 
 local function makeToggle(parent, key, callback, initial)
-	local row = create("Frame", {Size=UDim2.new(1, 0, 0, 38), BackgroundTransparency=1}, parent)
+	local row = create("Frame", {Size=UDim2.new(1, 0, 0, 38), BackgroundTransparency=1, ZIndex=19}, parent)
 	local lbl = keyedLabel(row, key, 38, false)
 	registerTheme(lbl, function(c) lbl.TextColor3 = c.text end)
 	local enabled = initial == true
@@ -580,7 +579,7 @@ local function makeToggle(parent, key, callback, initial)
 		AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, 0, 0.5, 0),
 		Size=UDim2.fromOffset(72, 28), BackgroundColor3=enabled and colors.accent or colors.card,
 		Text=enabled and tr("on") or tr("off"), TextColor3=colors.text,
-		Font=Enum.Font.GothamBold, TextSize=10, AutoButtonColor=false
+		Font=Enum.Font.GothamBold, TextSize=10, AutoButtonColor=false, ZIndex=20
 	}, row)
 	round(button, 7, 7/13, 14); addPress(button, 0.92)
 	local function refresh()
@@ -757,13 +756,13 @@ UserInputService.InputEnded:Connect(function(input)
 end)
 local infJumpToggle = bindToggle(abilities, "infJump", {default=false, onChange=function(e) if e then startInfJump() else stopInfJump() end end})
 
-local modeRow = create("Frame", {Size=UDim2.new(1, 0, 0, 36), BackgroundTransparency=1}, abilities)
+local modeRow = create("Frame", {Size=UDim2.new(1, 0, 0, 36), BackgroundTransparency=1, ZIndex=19}, abilities)
 local modeLbl = keyedLabel(modeRow, "infJumpMode", 36, false)
 registerTheme(modeLbl, function(c) modeLbl.TextColor3 = c.text end)
 local modeBtn = create("TextButton", {
 	AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, 0, 0.5, 0),
 	Size=UDim2.fromOffset(104, 28), BackgroundColor3=colors.card,
-	Text="", TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=10, AutoButtonColor=false
+	Text="", TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=10, AutoButtonColor=false, ZIndex=20
 }, modeRow)
 round(modeBtn, 7, 7/13, 14); addPress(modeBtn, 0.94)
 registerTheme(modeBtn, function(c) modeBtn.BackgroundColor3 = c.card; modeBtn.TextColor3 = c.text end)
@@ -1091,7 +1090,8 @@ local function refreshLanguage()
 	end
 	navLabels.Player.Text=tr("player"); navLabels.Visuals.Text=tr("visuals"); navLabels.ESP.Text=tr("esp"); navLabels.Settings.Text=tr("settings")
 	languageButton.Text = state.language == "Russian" and "Русский" or "English"
-	refreshJumpModeText(); refreshSpectateList()
+	refreshJumpModeText()
+	if refreshSpectateList then refreshSpectateList() end
 end
 bindState("language", "Russian", {validate=function(v) return v=="Russian" or v=="English" end, apply=refreshLanguage})
 languageButton.MouseButton1Click:Connect(function() state.language = state.language=="Russian" and "English" or "Russian"; refreshLanguage(); triggerAutoSave() end)
