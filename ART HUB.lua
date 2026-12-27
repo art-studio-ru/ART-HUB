@@ -22,6 +22,8 @@ local playerGui = player:WaitForChild("PlayerGui")
 
 local old = playerGui:FindFirstChild("ART HUB") or playerGui:FindFirstChild("ArtHUB")
 if old then old:Destroy() end
+local oldTopbarGui = playerGui:FindFirstChild("ARTHUB_TopbarGui")
+if oldTopbarGui then oldTopbarGui:Destroy() end
 
 local function create(class, props, parent)
 	local obj = Instance.new(class)
@@ -1039,10 +1041,9 @@ refreshSpectateList = function()
 		row:SetAttribute("BaseTransparency", 0.1); round(row, 10); polishButton(row, {pressScale=0.98, hoverAlpha=0.1})
 
 		local avatar = create("ImageLabel", {
-			AnchorPoint=Vector2.new(0, 0.5), Position=UDim2.fromOffset(6, 0.5),
+			AnchorPoint=Vector2.new(0, 0.5), Position=UDim2.new(0, 6, 0.5, 0),
 			Size=UDim2.fromOffset(28, 28), BackgroundColor3=colors.panel, BorderSizePixel=0, Image=""
 		}, row)
-		avatar.Position = UDim2.new(0, 6, 0.5, 0)
 		roundLocked(avatar, 999)
 		stroke(avatar, colors.border, 0.45, 1)
 		loadAvatarAsync(p.UserId, avatar)
@@ -1318,49 +1319,7 @@ end
 
 local scaleSection = section(settingsPage, "interface")
 local launcher
-
-local function measureExtraTopbarRightPx()
-	local maxRight = 0
-	local function scan(container)
-		if not container then return end
-		pcall(function()
-			for _, obj in ipairs(container:GetDescendants()) do
-				if (obj:IsA("TextButton") or obj:IsA("ImageButton")) and obj.Visible then
-					local absPos = obj.AbsolutePosition
-					local absSize = obj.AbsoluteSize
-					if absSize.X >= 20 and absSize.Y >= 20 and absPos.Y <= 72 and absPos.X >= 90 and absPos.X <= 620 then
-						local n = obj.Name:lower()
-						if not n:find("chat") and not n:find("menu") and not n:find("unibar") and not n:find("arthub") then
-							maxRight = math.max(maxRight, absPos.X + absSize.X)
-						end
-					end
-				end
-			end
-		end)
-	end
-	scan(playerGui)
-	scan(CoreGui)
-	return maxRight
-end
-
-local function positionTopbarLauncher()
-	if not launcher then return end
-	local s = math.max(uiScale.Scale, 0.01)
-	local insetMin, insetMax = Vector2.zero, Vector2.zero
-	pcall(function() insetMin, insetMax = GuiService:GetGuiInset() end)
-	local barH = math.max(insetMax.Y - insetMin.Y, 36)
-	local sizePx = math.clamp(barH - 4, 34, 42)
-	local topPx = insetMin.Y + (barH * 0.5)
-
-	-- База после системного меню и чата, затем сдвиг за любые доп. иконки в верхнем баре
-	local baseRight = math.max(insetMin.X + 148, 174)
-	local extraRight = measureExtraTopbarRightPx()
-	local leftPx = math.max(baseRight, extraRight > 0 and (extraRight + 14) or baseRight) + (sizePx * 0.5)
-
-	launcher.AnchorPoint = Vector2.new(0.5, 0.5)
-	launcher.Size = UDim2.fromOffset(sizePx / s, sizePx / s)
-	launcher.Position = UDim2.fromOffset(leftPx / s, topPx / s)
-end
+local positionTopbarLauncher = function() end
 
 local function fitScale()
 	local cam = workspace.CurrentCamera; if not cam then return end
@@ -1464,6 +1423,78 @@ if autoLoadEnabled and configs[selectedConfig] then
 	autoSaveToggle.Set(autoSaveEnabled); autoLoadToggle.Set(autoLoadEnabled)
 end
 
+-- === ТОЧНЫЙ TOPBAR LAUNCHER (ОТДЕЛЬНЫЙ GUI БЕЗ ЗАВИСИМОСТИ ОТ SCALE) ===
+local launcherGui = create("ScreenGui", {
+	Name = "ARTHUB_TopbarGui",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	DisplayOrder = 120
+}, playerGui)
+
+launcher = create("TextButton", {
+	Name = "ARTHUB_Launcher",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromOffset(210, 28),
+	Size = UDim2.fromOffset(38, 38),
+	BackgroundColor3 = colors.panel,
+	BackgroundTransparency = 0.14,
+	Text = "A",
+	TextColor3 = colors.text,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 16,
+	Visible = false,
+	AutoButtonColor = false,
+	ZIndex = 125
+}, launcherGui)
+launcher:SetAttribute("BaseTransparency", 0.14)
+roundLocked(launcher, 999)
+polishButton(launcher, {pressScale = 0.9, hoverAlpha = 0.06})
+local launcherStroke = stroke(launcher, colors.border, 0.35, 1.3)
+registerTheme(launcher, function(c)
+	tween(launcher, 0.2, {BackgroundColor3 = c.panel})
+	tween(launcherStroke, 0.2, {Color = c.border})
+end)
+
+local function measureTopbarButtonsRightPx()
+	local maxRight = 0
+	local function scan(container)
+		if not container then return end
+		pcall(function()
+			for _, obj in ipairs(container:GetDescendants()) do
+				if (obj:IsA("TextButton") or obj:IsA("ImageButton")) and obj.Visible then
+					local pos = obj.AbsolutePosition
+					local sz = obj.AbsoluteSize
+					if sz.X >= 24 and sz.Y >= 24 and sz.Y <= 60 and pos.Y <= 64 and pos.X >= 80 and pos.X <= 460 then
+						local fullName = obj:GetFullName():lower()
+						if fullName:find("topbar") or fullName:find("unibar") or fullName:find("chat") or fullName:find("chrome") then
+							maxRight = math.max(maxRight, pos.X + sz.X)
+						end
+					end
+				end
+			end
+		end)
+	end
+	scan(CoreGui)
+	return maxRight
+end
+
+positionTopbarLauncher = function()
+	if not launcher then return end
+	local insetMin, insetMax = Vector2.zero, Vector2.zero
+	pcall(function() insetMin, insetMax = GuiService:GetGuiInset() end)
+	local barH = math.max(insetMax.Y - insetMin.Y, 36)
+	local sizePx = math.clamp(barH - 4, 34, 40)
+	local topPx = insetMin.Y + (barH * 0.5)
+
+	local baseRight = math.max(insetMin.X + 148, 174)
+	local detectedRight = measureTopbarButtonsRightPx()
+	local leftEdge = math.max(baseRight, detectedRight > 0 and (detectedRight + 10) or baseRight)
+
+	launcher.Size = UDim2.fromOffset(sizePx, sizePx)
+	launcher.Position = UDim2.fromOffset(leftEdge + sizePx * 0.5, topPx)
+end
+
 -- === DRAG & ПЛАВНАЯ АНИМАЦИЯ В TOPBAR ===
 local isAnimatingMenu = false
 local userOffset = Vector2.zero
@@ -1473,6 +1504,24 @@ local function getCenteredMainPos()
 	local cam = workspace.CurrentCamera
 	local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
 	return UDim2.fromOffset((vp.X * 0.5 + userOffset.X) / s, (vp.Y * 0.5 + userOffset.Y) / s)
+end
+
+local function setDescendantFade(alpha)
+	for _, d in ipairs(main:GetDescendants()) do
+		if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
+			local base = d:GetAttribute("BaseTextT")
+			if type(base) ~= "number" then base = d.TextTransparency; d:SetAttribute("BaseTextT", base) end
+			tween(d, 0.22, {TextTransparency = math.clamp(base + alpha * (1 - base), 0, 1)}, Enum.EasingStyle.Sine)
+		elseif d:IsA("ImageLabel") or d:IsA("ImageButton") then
+			local base = d:GetAttribute("BaseImgT")
+			if type(base) ~= "number" then base = d.ImageTransparency; d:SetAttribute("BaseImgT", base) end
+			tween(d, 0.22, {ImageTransparency = math.clamp(base + alpha * (1 - base), 0, 1)}, Enum.EasingStyle.Sine)
+		elseif d:IsA("UIStroke") then
+			local base = d:GetAttribute("BaseStrokeT")
+			if type(base) ~= "number" then base = d.Transparency; d:SetAttribute("BaseStrokeT", base) end
+			tween(d, 0.22, {Transparency = math.clamp(base + alpha * (1 - base), 0, 1)}, Enum.EasingStyle.Sine)
+		end
+	end
 end
 
 do
@@ -1493,39 +1542,32 @@ do
 	end)
 end
 
-launcher = create("TextButton", {
-	Name="ARTHUB_Launcher", AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.fromOffset(220, 28),
-	Size=UDim2.fromOffset(40, 40), BackgroundColor3=colors.panel, BackgroundTransparency=0.14,
-	Text="A", TextColor3=colors.text, Font=Enum.Font.GothamBlack, TextSize=16,
-	Visible=false, AutoButtonColor=false, ZIndex=95
-}, gui)
-launcher:SetAttribute("BaseTransparency", 0.14)
-roundLocked(launcher, 999)
-polishButton(launcher, {pressScale=0.88, hoverAlpha=0.06})
-local launcherStroke = stroke(launcher, colors.border, 0.35, 1.3)
-registerTheme(launcher, function(c) tween(launcher, 0.22, {BackgroundColor3 = c.panel}); tween(launcherStroke, 0.22, {Color = c.border}) end)
-positionTopbarLauncher()
-
 minimize.MouseButton1Click:Connect(function()
 	if isAnimatingMenu or not main.Visible then return end
 	isAnimatingMenu = true
 	positionTopbarLauncher()
 
-	local targetPos = launcher.Position
-	tween(mainScale, 0.32, {Scale = 0.04}, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
-	local moveTween = tween(main, 0.32, {Position = targetPos}, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
-	tween(main, 0.26, {BackgroundTransparency = 0.96}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-	tween(mainStroke, 0.24, {Transparency = 1}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	local s = math.max(uiScale.Scale, 0.01)
+	local lPos = launcher.AbsolutePosition + launcher.AbsoluteSize * 0.5
+	local targetInGui = UDim2.fromOffset(lPos.X / s, lPos.Y / s)
+
+	tween(mainScale, 0.36, {Scale = 0.14}, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+	local moveTween = tween(main, 0.36, {Position = targetInGui}, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+	tween(main, 0.3, {BackgroundTransparency = 1}, Enum.EasingStyle.Sine, Enum.EasingDirection.In)
+	setDescendantFade(1)
 
 	local function finish()
 		main.Visible = false
 		main.Position = getCenteredMainPos()
 		main.BackgroundTransparency = 0
-		mainStroke.Transparency = 0.45
+		setDescendantFade(0)
 		positionTopbarLauncher()
 		launcher.Visible = true
 		local ls = launcher:FindFirstChildOfClass("UIScale")
-		if ls then ls.Scale = 1.18; tween(ls, 0.22, {Scale = 1}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out) end
+		if ls then
+			ls.Scale = 1.12
+			tween(ls, 0.24, {Scale = 1}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+		end
 		isAnimatingMenu = false
 	end
 	if moveTween then moveTween.Completed:Connect(finish) else finish() end
@@ -1537,22 +1579,25 @@ launcher.MouseButton1Click:Connect(function()
 	positionTopbarLauncher()
 
 	local ls = launcher:FindFirstChildOfClass("UIScale")
-	if ls then tween(ls, 0.1, {Scale = 0.88}, Enum.EasingStyle.Quad) end
+	if ls then tween(ls, 0.1, {Scale = 0.9}, Enum.EasingStyle.Quad) end
 
-	task.delay(0.09, function()
+	task.delay(0.08, function()
 		launcher.Visible = false
 		fitScale()
+		local s = math.max(uiScale.Scale, 0.01)
+		local lPos = launcher.AbsolutePosition + launcher.AbsoluteSize * 0.5
+		local startInGui = UDim2.fromOffset(lPos.X / s, lPos.Y / s)
 		local targetPos = getCenteredMainPos()
-		main.Position = launcher.Position
-		mainScale.Scale = 0.04
-		main.BackgroundTransparency = 0.96
-		mainStroke.Transparency = 1
+
+		main.Position = startInGui
+		mainScale.Scale = 0.14
+		main.BackgroundTransparency = 1
 		main.Visible = true
 
-		tween(mainScale, 0.34, {Scale = 1}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-		tween(main, 0.28, {BackgroundTransparency = 0}, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-		tween(mainStroke, 0.3, {Transparency = 0.45}, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-		local openTween = tween(main, 0.34, {Position = targetPos}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+		tween(mainScale, 0.38, {Scale = 1}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+		tween(main, 0.32, {BackgroundTransparency = 0}, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+		setDescendantFade(0)
+		local openTween = tween(main, 0.38, {Position = targetPos}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 		local function done()
 			main.Position = getCenteredMainPos()
