@@ -11,7 +11,7 @@ local HttpService = game:GetService("HttpService")
 local VirtualUser = game:GetService("VirtualUser")
 
 local player = Players.LocalPlayer
-local playerGui = player:WaitForChild("PlayerGui")
+local playerGui = player:WaitForChild("PlayerG
 
 local old = playerGui:FindFirstChild("ArtHUB")
 if old then old:Destroy() end
