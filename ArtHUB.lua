@@ -1,14 +1,13 @@
 --[[
-    ArtHUB 11.3
-    LocalScript
-    Place in StarterPlayer > StarterPlayerScripts
-    Intended for your own Roblox Studio experience.
+ArtHUB
+LocalScript / Executor
 ]]
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -43,6 +42,13 @@ local function tween(obj, duration, props)
     return t
 end
 
+-- === ПРОВЕРКА ФАЙЛОВОЙ СИСТЕМЫ (ДЛЯ ARCEUS X NEO) ===
+local CONFIG_FOLDER = "ArtHUB"
+local CONFIG_FILE = CONFIG_FOLDER .. "/configs.json"
+local hasFS = type(writefile) == "function"
+    and type(readfile) == "function"
+    and type(isfile) == "function"
+
 local translations = {
     English = {
         player="PLAYER", esp="ESP", settings="SETTING",
@@ -54,7 +60,16 @@ local translations = {
         espPlayers="Players", espNPCs="NPCs",
         espFill="Fill opacity", espOutline="Outline opacity",
         espColors="ESP colors", espRainbow="Rainbow chams",
-        espDescription="Highlight players and NPCs in this experience."
+        espDescription="Highlight players and NPCs in this experience.",
+        configs="CONFIGS",
+        configName="Config name",
+        createConfig="CREATE CONFIG",
+        manualSave="SAVE CONFIG",
+        manualLoad="LOAD CONFIG",
+        saveConfig="AUTOSAVE",
+        loadConfig="AUTOLOAD",
+        deleteConfig="DELETE CONFIG",
+        selectConfig="Select config",
     },
     Russian = {
         player="ИГРОК", esp="ESP", settings="НАСТРОЙКИ",
@@ -68,7 +83,16 @@ local translations = {
         espFill="Непрозрачность заливки",
         espOutline="Непрозрачность контура",
         espColors="Цвета ESP", espRainbow="Радужные чамсы",
-        espDescription="Подсветка игроков и NPC в этом плейсе."
+        espDescription="Подсветка игроков и NPC в этом плейсе.",
+        configs="КОНФИГИ",
+        configName="Название конфига",
+        createConfig="СОЗДАТЬ КОНФИГ",
+        manualSave="СОХРАНИТЬ КОНФИГ",
+        manualLoad="ЗАГРУЗИТЬ КОНФИГ",
+        saveConfig="АВТОСОХРАНЕНИЕ",
+        loadConfig="АВТОЗАГРУЗКА",
+        deleteConfig="УДАЛИТЬ КОНФИГ",
+        selectConfig="Выбрать конфиг",
     }
 }
 
@@ -148,7 +172,7 @@ round(header,20)
 
 create("TextLabel", {
     Position=UDim2.fromOffset(24,0), Size=UDim2.new(1,-100,1,0),
-    BackgroundTransparency=1, Text="ArtHUB 11.3",
+    BackgroundTransparency=1, Text="ArtHUB",
     TextColor3=colors.text, Font=Enum.Font.GothamBold,
     TextSize=27, TextXAlignment=Enum.TextXAlignment.Left
 },header)
@@ -282,6 +306,9 @@ local function section(parent,key)
     return box
 end
 
+-- Объявляем хук автосохранения заранее, чтобы его видели слайдеры и переключатели
+local triggerAutoSave = function() end
+
 local activeSlider
 UserInputService.InputChanged:Connect(function(input)
     if activeSlider and (input.UserInputType==Enum.UserInputType.MouseMovement
@@ -292,7 +319,10 @@ end)
 UserInputService.InputEnded:Connect(function(input)
     if input.UserInputType==Enum.UserInputType.MouseButton1
         or input.UserInputType==Enum.UserInputType.Touch then
-        activeSlider=nil
+        if activeSlider then
+            activeSlider = nil
+            triggerAutoSave()
+        end
     end
 end)
 
@@ -349,7 +379,18 @@ local function makeSlider(parent,key,getValue,setValue,defaultValue,maxValue)
             update(input.Position.X)
         end
     end)
-    reset.MouseButton1Click:Connect(function() setUI(defaultValue) end)
+    reset.MouseButton1Click:Connect(function()
+        setUI(defaultValue)
+        triggerAutoSave()
+    end)
+    return {
+        Set = function(n)
+            n=math.clamp(math.floor(n+0.5),0,maxValue)
+            value.Text=tostring(n)
+            fill.Size=UDim2.new(n/maxValue,0,1,0)
+            knob.Position=UDim2.new(n/maxValue,0,0.5,0)
+        end
+    }
 end
 
 local function makeToggle(parent,key,callback,initial)
@@ -387,19 +428,19 @@ local function getRoot()
     return char and char:FindFirstChild("HumanoidRootPart")
 end
 
-makeSlider(movement,"speed",function() return state.speed end,function(v)
+local speedSlider = makeSlider(movement,"speed",function() return state.speed end,function(v)
     state.speed=v
     local h=getHumanoid()
     if h and not state.flying then h.WalkSpeed=v end
 end,16,500)
 
-makeSlider(movement,"jump",function() return state.jump end,function(v)
+local jumpSlider = makeSlider(movement,"jump",function() return state.jump end,function(v)
     state.jump=v
     local h=getHumanoid()
     if h and not state.flying then h.UseJumpPower=true; h.JumpPower=v end
 end,50,500)
 
-makeSlider(movement,"flyspeed",function() return state.flySpeed end,function(v)
+local flySpeedSlider = makeSlider(movement,"flyspeed",function() return state.flySpeed end,function(v)
     state.flySpeed=v
 end,80,500)
 
@@ -591,29 +632,32 @@ local function refreshESP()
     scanESP()
 end
 
-makeToggle(espCard,"esp",function(enabled)
+local espEnabledToggle = makeToggle(espCard,"esp",function(enabled)
     state.espEnabled=enabled
     refreshESP()
+    triggerAutoSave()
 end,false)
 
-makeToggle(espCard,"espPlayers",function(enabled)
+local espPlayersToggle = makeToggle(espCard,"espPlayers",function(enabled)
     state.espPlayers=enabled
     refreshESP()
+    triggerAutoSave()
 end,true)
 
-makeToggle(espCard,"espNPCs",function(enabled)
+local espNPCsToggle = makeToggle(espCard,"espNPCs",function(enabled)
     state.espNPCs=enabled
     refreshESP()
+    triggerAutoSave()
 end,true)
 
-makeSlider(espCard,"espFill",function()
+local espFillSlider = makeSlider(espCard,"espFill",function()
     return math.floor((1-state.espFillTransparency)*100)
 end,function(v)
     state.espFillTransparency=1-v/100
     for model in pairs(espHighlights) do updateHighlight(model) end
 end,55,100)
 
-makeSlider(espCard,"espOutline",function()
+local espOutlineSlider = makeSlider(espCard,"espOutline",function()
     return math.floor((1-state.espOutlineTransparency)*100)
 end,function(v)
     state.espOutlineTransparency=1-v/100
@@ -629,6 +673,21 @@ create("UIGridLayout",{
     FillDirection=Enum.FillDirection.Horizontal,SortOrder=Enum.SortOrder.LayoutOrder
 },colorGrid)
 
+local function refreshESPColorStrokes()
+    for _,child in ipairs(colorGrid:GetChildren()) do
+        if child:IsA("TextButton") then
+            local s=child:FindFirstChildOfClass("UIStroke")
+            if s then
+                local match = math.abs(child.BackgroundColor3.R - state.espColor.R) < 0.02
+                    and math.abs(child.BackgroundColor3.G - state.espColor.G) < 0.02
+                    and math.abs(child.BackgroundColor3.B - state.espColor.B) < 0.02
+                s.Transparency = match and 0 or 0.7
+                s.Thickness = match and 2.5 or 1
+            end
+        end
+    end
+end
+
 for index,option in ipairs(espColorOptions) do
     local name,color=option[1],option[2]
     local button=create("TextButton",{
@@ -639,19 +698,12 @@ for index,option in ipairs(espColorOptions) do
     button.MouseButton1Click:Connect(function()
         state.espColor=color
         for model in pairs(espHighlights) do updateHighlight(model) end
-        for _,child in ipairs(colorGrid:GetChildren()) do
-            if child:IsA("TextButton") then
-                local s=child:FindFirstChildOfClass("UIStroke")
-                if s then
-                    s.Transparency=child.Name==name and 0 or 0.7
-                    s.Thickness=child.Name==name and 2.5 or 1
-                end
-            end
-        end
+        refreshESPColorStrokes()
+        triggerAutoSave()
     end)
 end
 
-makeToggle(espCard,"espRainbow",function(enabled)
+local function setRainbowState(enabled)
     rainbowEnabled=enabled
     if rainbowConnection then rainbowConnection:Disconnect(); rainbowConnection=nil end
     if enabled then
@@ -660,6 +712,11 @@ makeToggle(espCard,"espRainbow",function(enabled)
             for model in pairs(espHighlights) do updateHighlight(model) end
         end)
     end
+end
+
+local espRainbowToggle = makeToggle(espCard,"espRainbow",function(enabled)
+    setRainbowState(enabled)
+    triggerAutoSave()
 end,false)
 
 workspace.DescendantAdded:Connect(function(object)
@@ -821,7 +878,11 @@ for index,name in ipairs(themeNames) do
     },button)
     round(dot,20)
     themeButtons[name]=button
-    button.MouseButton1Click:Connect(function() state.theme=name; updateTheme() end)
+    button.MouseButton1Click:Connect(function()
+        state.theme=name
+        updateTheme()
+        triggerAutoSave()
+    end)
     button.MouseEnter:Connect(function() tween(button,0.14,{BackgroundColor3=Color3.fromHex(c[2])}) end)
     button.MouseLeave:Connect(function() tween(button,0.14,{BackgroundColor3=Color3.fromHex(c[1])}) end)
 end
@@ -836,7 +897,13 @@ round(languageButton,10)
 
 local function refreshLanguage()
     for _,item in ipairs(textObjects) do
-        if item.object and item.object.Parent then item.object.Text=tr(item.key) end
+        if item.object and item.object.Parent then
+            if item.object:IsA("TextBox") then
+                item.object.PlaceholderText=tr(item.key)
+            else
+                item.object.Text=tr(item.key)
+            end
+        end
     end
     navLabels.Player.Text=tr("player")
     navLabels.ESP.Text=tr("esp")
@@ -846,6 +913,7 @@ end
 languageButton.MouseButton1Click:Connect(function()
     state.language=state.language=="Russian" and "English" or "Russian"
     refreshLanguage()
+    triggerAutoSave()
 end)
 
 local scaleSection=section(settingsPage,"interface")
@@ -897,6 +965,309 @@ scaleTrack.InputBegan:Connect(function(input)
         changeScale(input.Position.X)
     end
 end)
+
+-- ==========================================
+-- CONFIGS (С СОХРАНЕНИЕМ МЕЖДУ СЕССИЯМИ)
+-- ==========================================
+local function captureConfig()
+    return {
+        theme = state.theme,
+        language = state.language,
+        scale = state.scale,
+        speed = state.speed,
+        jump = state.jump,
+        flySpeed = state.flySpeed,
+        espEnabled = state.espEnabled,
+        espPlayers = state.espPlayers,
+        espNPCs = state.espNPCs,
+        espFillTransparency = state.espFillTransparency,
+        espOutlineTransparency = state.espOutlineTransparency,
+        espColor = {
+            r = math.floor(state.espColor.R * 255 + 0.5),
+            g = math.floor(state.espColor.G * 255 + 0.5),
+            b = math.floor(state.espColor.B * 255 + 0.5)
+        },
+        espRainbow = rainbowEnabled
+    }
+end
+
+local configs = {
+    Default = captureConfig()
+}
+local selectedConfig = "Default"
+local autoSaveEnabled = true
+local autoLoadEnabled = true
+
+local function saveConfigsToDisk()
+    if not hasFS then return end
+    pcall(function()
+        if type(isfolder) == "function" and type(makefolder) == "function" then
+            if not isfolder(CONFIG_FOLDER) then
+                makefolder(CONFIG_FOLDER)
+            end
+        end
+        local payload = {
+            selectedConfig = selectedConfig,
+            autoSaveEnabled = autoSaveEnabled,
+            autoLoadEnabled = autoLoadEnabled,
+            configs = configs
+        }
+        writefile(CONFIG_FILE, HttpService:JSONEncode(payload))
+    end)
+end
+
+local function loadConfigsFromDisk()
+    if not hasFS then return end
+    pcall(function()
+        if not isfile(CONFIG_FILE) then return end
+        local raw = readfile(CONFIG_FILE)
+        local data = HttpService:JSONDecode(raw)
+        if type(data) ~= "table" then return end
+
+        if type(data.configs) == "table" then
+            configs = data.configs
+        end
+        if not configs.Default then
+            configs.Default = captureConfig()
+        end
+        if type(data.selectedConfig) == "string" and configs[data.selectedConfig] then
+            selectedConfig = data.selectedConfig
+        else
+            selectedConfig = "Default"
+        end
+        if type(data.autoSaveEnabled) == "boolean" then
+            autoSaveEnabled = data.autoSaveEnabled
+        end
+        if type(data.autoLoadEnabled) == "boolean" then
+            autoLoadEnabled = data.autoLoadEnabled
+        end
+    end)
+end
+
+loadConfigsFromDisk()
+
+triggerAutoSave = function()
+    if autoSaveEnabled and configs[selectedConfig] then
+        configs[selectedConfig] = captureConfig()
+        saveConfigsToDisk()
+    end
+end
+
+local configSection = section(settingsPage, "configs")
+
+local configNameBox = create("TextBox", {
+    Size = UDim2.new(1, 0, 0, 40),
+    BackgroundColor3 = colors.card,
+    Text = "",
+    PlaceholderText = tr("configName"),
+    PlaceholderColor3 = colors.muted,
+    TextColor3 = colors.text,
+    Font = Enum.Font.Gotham,
+    TextSize = 12,
+    ClearTextOnFocus = false
+}, configSection)
+round(configNameBox, 9)
+table.insert(textObjects, {object = configNameBox, key = "configName"})
+
+local selectedLabel = create("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 25),
+    BackgroundTransparency = 1,
+    Text = selectedConfig,
+    TextColor3 = colors.accent,
+    Font = Enum.Font.GothamBold,
+    TextSize = 12,
+    TextXAlignment = Enum.TextXAlignment.Left
+}, configSection)
+
+local configList = create("Frame", {
+    Size = UDim2.new(1, 0, 0, 0),
+    AutomaticSize = Enum.AutomaticSize.Y,
+    BackgroundTransparency = 1
+}, configSection)
+
+create("UIListLayout", {
+    Padding = UDim.new(0, 6),
+    SortOrder = Enum.SortOrder.LayoutOrder
+}, configList)
+
+local function applyConfig(data)
+    if type(data) ~= "table" then return end
+
+    -- Оформление и интерфейс
+    if themes[data.theme] then state.theme = data.theme end
+    if data.language == "Russian" or data.language == "English" then
+        state.language = data.language
+    end
+    if type(data.scale) == "number" then
+        state.scale = math.clamp(data.scale, 0.4, 1)
+    end
+
+    local alpha = (state.scale - 0.4) / 0.6
+    scaleText.Text = tostring(math.floor(state.scale * 100)) .. "%"
+    scaleFill.Size = UDim2.new(alpha, 0, 1, 0)
+    scaleKnob.Position = UDim2.new(alpha, 0, 0.5, 0)
+
+    -- Параметры игрока
+    if type(data.speed) == "number" then
+        state.speed = math.clamp(data.speed, 0, 500)
+        speedSlider.Set(state.speed)
+        local h = getHumanoid()
+        if h and not state.flying then h.WalkSpeed = state.speed end
+    end
+    if type(data.jump) == "number" then
+        state.jump = math.clamp(data.jump, 0, 500)
+        jumpSlider.Set(state.jump)
+        local h = getHumanoid()
+        if h and not state.flying then h.UseJumpPower = true; h.JumpPower = state.jump end
+    end
+    if type(data.flySpeed) == "number" then
+        state.flySpeed = math.clamp(data.flySpeed, 0, 500)
+        flySpeedSlider.Set(state.flySpeed)
+    end
+
+    -- Параметры ESP
+    if type(data.espEnabled) == "boolean" then
+        state.espEnabled = data.espEnabled
+        espEnabledToggle.Set(state.espEnabled)
+    end
+    if type(data.espPlayers) == "boolean" then
+        state.espPlayers = data.espPlayers
+        espPlayersToggle.Set(state.espPlayers)
+    end
+    if type(data.espNPCs) == "boolean" then
+        state.espNPCs = data.espNPCs
+        espNPCsToggle.Set(state.espNPCs)
+    end
+    if type(data.espFillTransparency) == "number" then
+        state.espFillTransparency = math.clamp(data.espFillTransparency, 0, 1)
+        espFillSlider.Set(math.floor((1 - state.espFillTransparency) * 100))
+    end
+    if type(data.espOutlineTransparency) == "number" then
+        state.espOutlineTransparency = math.clamp(data.espOutlineTransparency, 0, 1)
+        espOutlineSlider.Set(math.floor((1 - state.espOutlineTransparency) * 100))
+    end
+    if type(data.espColor) == "table"
+        and type(data.espColor.r) == "number"
+        and type(data.espColor.g) == "number"
+        and type(data.espColor.b) == "number" then
+        state.espColor = Color3.fromRGB(data.espColor.r, data.espColor.g, data.espColor.b)
+    end
+    if type(data.espRainbow) == "boolean" then
+        espRainbowToggle.Set(data.espRainbow)
+        setRainbowState(data.espRainbow)
+    end
+
+    refreshESPColorStrokes()
+    refreshESP()
+    updateTheme()
+    refreshLanguage()
+    fitScale()
+end
+
+local function refreshConfigList()
+    for _, child in ipairs(configList:GetChildren()) do
+        if child:IsA("TextButton") then
+            child:Destroy()
+        end
+    end
+
+    local names = {}
+    for name in pairs(configs) do
+        table.insert(names, name)
+    end
+    table.sort(names)
+
+    for index, name in ipairs(names) do
+        local button = create("TextButton", {
+            Size = UDim2.new(1, 0, 0, 34),
+            BackgroundColor3 = name == selectedConfig and colors.accent or colors.card,
+            Text = name,
+            TextColor3 = colors.text,
+            Font = Enum.Font.GothamBold,
+            TextSize = 11,
+            LayoutOrder = index,
+            AutoButtonColor = false
+        }, configList)
+        round(button, 8)
+
+        button.MouseButton1Click:Connect(function()
+            selectedConfig = name
+            selectedLabel.Text = name
+            refreshConfigList()
+            saveConfigsToDisk()
+        end)
+    end
+end
+
+local function configButton(key, callback)
+    local button = create("TextButton", {
+        Size = UDim2.new(1, 0, 0, 40),
+        BackgroundColor3 = colors.card,
+        Text = tr(key),
+        TextColor3 = colors.text,
+        Font = Enum.Font.GothamBold,
+        TextSize = 10,
+        AutoButtonColor = false
+    }, configSection)
+    round(button, 9)
+    table.insert(textObjects, {object = button, key = key})
+    button.MouseButton1Click:Connect(callback)
+    return button
+end
+
+configButton("createConfig", function()
+    local name = configNameBox.Text:match("^%s*(.-)%s*$")
+    if name == "" or #name > 32 then return end
+    if configs[name] then
+        selectedConfig = name
+        selectedLabel.Text = name
+        refreshConfigList()
+        saveConfigsToDisk()
+        return
+    end
+    configs[name] = captureConfig()
+    selectedConfig = name
+    selectedLabel.Text = name
+    configNameBox.Text = ""
+    refreshConfigList()
+    saveConfigsToDisk()
+end)
+
+configButton("manualSave", function()
+    if not configs[selectedConfig] then return end
+    configs[selectedConfig] = captureConfig()
+    saveConfigsToDisk()
+end)
+
+configButton("manualLoad", function()
+    if not configs[selectedConfig] then return end
+    applyConfig(configs[selectedConfig])
+end)
+
+configButton("deleteConfig", function()
+    if selectedConfig == "Default" then return end
+    if not configs[selectedConfig] then return end
+    configs[selectedConfig] = nil
+    selectedConfig = "Default"
+    selectedLabel.Text = selectedConfig
+    refreshConfigList()
+    saveConfigsToDisk()
+end)
+
+makeToggle(configSection, "saveConfig", function(enabled)
+    autoSaveEnabled = enabled
+    saveConfigsToDisk()
+end, autoSaveEnabled)
+
+makeToggle(configSection, "loadConfig", function(enabled)
+    autoLoadEnabled = enabled
+    saveConfigsToDisk()
+end, autoLoadEnabled)
+
+refreshConfigList()
+if autoLoadEnabled then
+    applyConfig(configs[selectedConfig])
+end
 
 -- DRAG WINDOW
 do
@@ -980,4 +1351,4 @@ launcher.Visible=false
 main.Position=UDim2.fromScale(0.5,0.53)
 tween(main,0.3,{Position=UDim2.fromScale(0.5,0.5)})
 
-print("ArtHUB 11.3 loaded successfully")
+print("ArtHUB loaded successfully")
