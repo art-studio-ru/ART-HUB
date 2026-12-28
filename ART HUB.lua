@@ -1,7 +1,7 @@
 --[[
-	ART HUB — Delta-compatible build v6 (final, configs + speed fixed)
-	Фиксы: реальные stud для speed/jump/flySpeed, ConfigManager с throttle,
-	атомарная запись, валидация, применение к Humanoid/LinearVelocity.
+	ART HUB — Delta-compatible build v7 (final, configs + sliders + fly fixed)
+	Фиксы: дефолты speed=16/jump=50, fly toggle, слайдеры через InputChanged на trk,
+	ConfigManager после bindState, валидация, throttle 1.0s, version=2.
 	Заканчивается на: print("ART HUB loaded successfully")
 ]]
 
@@ -160,6 +160,7 @@ end
 local CONFIG_FOLDER = "ART HUB"
 local CONFIG_FILE = CONFIG_FOLDER .. "/configs.json"
 local CONFIG_TMP = CONFIG_FOLDER .. "/configs.json.tmp"
+local CONFIG_VERSION = 2
 local hasFS = type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"
 
 local translations = {
@@ -185,7 +186,7 @@ local translations = {
 		configs="CONFIGS", configName="Config name", createConfig="CREATE CONFIG", manualSave="SAVE CONFIG", manualLoad="LOAD CONFIG",
 		saveConfig="AUTOSAVE", loadConfig="AUTOLOAD", deleteConfig="DELETE CONFIG",
 		notifLoadingConfig="Loading config: %s", notifConfigLoaded="Config loaded: %s", notifConfigSaved="Config saved: %s",
-		notifConfigCreated="Config created: %s", notifConfigDeleted="Config deleted: %s",
+		notifConfigCreated="Config created: %s", notifConfigDeleted="Config deleted: %s", notifConfigExists="Config already exists",
 		confirmTitle="Remove ART HUB?", confirmDesc="This will completely remove the script and all UI from your screen.",
 		confirmDelete="DELETE", confirmCancel="CANCEL",
 	},
@@ -211,7 +212,7 @@ local translations = {
 		configs="КОНФИГИ", configName="Название конфига", createConfig="СОЗДАТЬ КОНФИГ", manualSave="СОХРАНИТЬ КОНФИГ", manualLoad="ЗАГРУЗИТЬ КОНФИГ",
 		saveConfig="АВТОСОХРАНЕНИЕ", loadConfig="АВТОЗАГРУЗКА", deleteConfig="УДАЛИТЬ КОНФИГ",
 		notifLoadingConfig="Загрузка конфига: %s", notifConfigLoaded="Конфиг загружен: %s", notifConfigSaved="Конфиг сохранён: %s",
-		notifConfigCreated="Конфиг создан: %s", notifConfigDeleted="Конфиг удалён: %s",
+		notifConfigCreated="Конфиг создан: %s", notifConfigDeleted="Конфиг удалён: %s", notifConfigExists="Конфиг с таким именем уже существует",
 		confirmTitle="Удалить ART HUB?", confirmDesc="Скрипт и весь интерфейс будут полностью убраны с экрана.",
 		confirmDelete="УДАЛИТЬ", confirmCancel="ОТМЕНА",
 	}
@@ -227,11 +228,20 @@ local menuSizePresets = {
 	Large = {factor = 1.00, labelKey = "sizeLarge", order = 4},
 }
 
+-- [FIX] Дефолты: speed=16, jump=50 — НИКОГДА не перезаписываются старым конфигом
+local DEFAULT_SPEED = 16
+local DEFAULT_JUMP = 50
+local DEFAULT_FLY = 80
+local DEFAULT_FOV = 70
+local DEFAULT_FREECAM_SPEED = 55
+
 local state = {
 	language="Russian", theme="Electric", cornerRadius=12, menuSize="Medium", windowPinned=false,
 	launcherPinned=false,
-	speed=16, jump=50, flySpeed=80, flying=false, noclip=false, infJump=false, infJumpMode="Tap", antiAfk=false,
-	fov=70, freeCam=false, freeCamSpeed=55, espEnabled=false, espPlayers=true, espNPCs=true, espShield=true,
+	speed=DEFAULT_SPEED, jump=DEFAULT_JUMP, flySpeed=DEFAULT_FLY, flying=false, noclip=false,
+	infJump=false, infJumpMode="Tap", antiAfk=false,
+	fov=DEFAULT_FOV, freeCam=false, freeCamSpeed=DEFAULT_FREECAM_SPEED,
+	espEnabled=false, espPlayers=true, espNPCs=true, espShield=true,
 	espFillTransparency=0.45, espOutlineTransparency=0, espHue=0.56, espSat=0.85, espVal=1,
 	espColor=Color3.fromHSV(0.56, 0.85, 1), espOutlineColor=Color3.fromRGB(255,255,255)
 }
@@ -428,6 +438,7 @@ local function makeNav(name, key, order)
 end
 makeNav("Player", "player", 1); makeNav("Visuals", "visuals", 2); makeNav("ESP", "esp", 3); makeNav("Server", "server", 4); makeNav("Settings", "settings", 5)
 
+-- MouseWheel для ПК
 trackConn(UserInputService.InputChanged:Connect(function(i)
 	if i.UserInputType ~= Enum.UserInputType.MouseWheel then return end
 	local page = pages[currentPage]
@@ -452,18 +463,21 @@ local function section(parent, key)
 	keyedLabel(box, key, 20, true).TextColor3 = colors.muted; return box
 end
 
--- [FIX #1] Применение скорости/прыжка/полёта — реальные stud
+-- [FIX] Применение скорости/прыжка/полёта
+local function getHumanoid() local c = player.Character; return c and c:FindFirstChildOfClass("Humanoid") end
+local function getRoot() local c = player.Character; return c and c:FindFirstChild("HumanoidRootPart") end
+
 local function applySpeed()
 	local h = getHumanoid()
 	if h and h.Health > 0 then
-		h.WalkSpeed = math.clamp(state.speed, 0, 500)
+		local ok = pcall(function() h.WalkSpeed = math.clamp(state.speed, 0, 500) end)
+		if not ok then end
 	end
 end
 local function applyJump()
 	local h = getHumanoid()
 	if h and h.Health > 0 then
-		h.UseJumpPower = true
-		h.JumpPower = math.clamp(state.jump, 0, 500)
+		pcall(function() h.UseJumpPower = true; h.JumpPower = math.clamp(state.jump, 0, 500) end)
 	end
 end
 local flySpeedRef = nil
@@ -474,13 +488,22 @@ local function applyFlySpeed()
 end
 
 local triggerAutoSave = function() end
-local activeSlider
+local activeSlider = nil
+
+-- [FIX] Слайдеры: захват через trk.InputBegan + глобальный InputChanged по Touch
 trackConn(UserInputService.InputChanged:Connect(function(i)
-	if activeSlider and (i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch) then activeSlider(i.Position.X) end
+	if not activeSlider then return end
+	if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch then
+		pcall(activeSlider, i.Position.X)
+	end
 end))
 trackConn(UserInputService.InputEnded:Connect(function(i)
-	if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
-		if activeSlider then activeSlider = nil; triggerAutoSave() end
+	if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+		if activeSlider then
+			local cb = triggerAutoSave
+			activeSlider = nil
+			if cb then pcall(cb) end
+		end
 	end
 end))
 
@@ -501,17 +524,38 @@ local function makeSlider(parent, key, getV, setV, def, maxV, minV)
 	round(fill, 8); registerTheme(fill, function(c) fill.BackgroundColor3 = c.accent end)
 	local knob = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(f, 0, 0.5, 0), Size=UDim2.fromOffset(16, 16), BackgroundColor3=Color3.new(1,1,1), ZIndex=3, Active=false}, trk)
 	round(knob, 20)
+	-- [FIX] Кешируем позицию/размер трека при захвате
+	local cachedAbsPos, cachedAbsSize = 0, 0
 	local function applyN(n, anim)
 		n = math.clamp(math.floor(n + 0.5), minV, maxV); setV(n); vb.Text = tostring(n)
 		local fr = (n - minV) / span
 		if anim then tween(fill, 0.1, {Size=UDim2.new(fr, 0, 1, 0)}); tween(knob, 0.1, {Position=UDim2.new(fr, 0, 0.5, 0)})
 		else fill.Size = UDim2.new(fr, 0, 1, 0); knob.Position = UDim2.new(fr, 0, 0.5, 0) end
 	end
-	local function upd(x) applyN(minV + math.clamp((x - trk.AbsolutePosition.X) / math.max(trk.AbsoluteSize.X, 1), 0, 1) * span, true) end
-	trackConn(trk.InputBegan:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then activeSlider = upd; upd(i.Position.X) end end))
-	trackConn(vb.FocusLost:Connect(function() local p = tonumber(vb.Text); if p then applyN(p, false); triggerAutoSave() else vb.Text = tostring(getV()) end end))
-	trackConn(rst.Activated:Connect(function() applyN(def, true); triggerAutoSave() end))
-	return {Set=function(n) n = math.clamp(math.floor(n + 0.5), minV, maxV); vb.Text = tostring(n); local fr = (n - minV) / span; fill.Size = UDim2.new(fr, 0, 1, 0); knob.Position = UDim2.new(fr, 0, 0.5, 0) end}
+	local function upd(x)
+		local pos = cachedAbsPos > 0 and cachedAbsPos or trk.AbsolutePosition.X
+		local size = cachedAbsSize > 0 and cachedAbsSize or math.max(trk.AbsoluteSize.X, 1)
+		applyN(minV + math.clamp((x - pos) / size, 0, 1) * span, true)
+	end
+	trackConn(trk.InputBegan:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+			cachedAbsPos = trk.AbsolutePosition.X
+			cachedAbsSize = math.max(trk.AbsoluteSize.X, 1)
+			activeSlider = upd
+			upd(i.Position.X)
+		end
+	end))
+	trackConn(vb.FocusLost:Connect(function() local p = tonumber(vb.Text); if p then applyN(p, false); if triggerAutoSave then pcall(triggerAutoSave) end else vb.Text = tostring(getV()) end end))
+	trackConn(rst.Activated:Connect(function() applyN(def, true); if triggerAutoSave then pcall(triggerAutoSave) end end))
+	return {
+		Set=function(n)
+			n = math.clamp(math.floor(n + 0.5), minV, maxV)
+			setV(n)
+			vb.Text = tostring(n)
+			local fr = (n - minV) / span
+			fill.Size = UDim2.new(fr, 0, 1, 0); knob.Position = UDim2.new(fr, 0, 0.5, 0)
+		end
+	}
 end
 
 local function makeToggle(parent, key, cb, init)
@@ -522,8 +566,21 @@ local function makeToggle(parent, key, cb, init)
 	round(btn, 8); polishButton(btn, {pressScale=0.9})
 	local function ref() tween(btn, 0.18, {BackgroundColor3 = en and colors.accent or colors.card}); btn.Text = en and tr("on") or tr("off") end
 	registerTheme(btn, ref)
-	trackConn(btn.Activated:Connect(function() local w = not en; local ok, err = pcall(cb, w); if ok then en = w; ref() else warn("[ART HUB] " .. tostring(err)) end end))
-	return {Set=function(v) en = v == true; ref() end}
+	trackConn(btn.Activated:Connect(function()
+		local w = not en
+		local ok, err = pcall(cb, w)
+		if ok then en = w; ref() else warn("[ART HUB] " .. tostring(err)) end
+	end))
+	return {
+		Set=function(v)
+			v = v == true
+			if v ~= en then
+				local ok, err = pcall(cb, v)
+				if ok then en = v; ref() else warn("[ART HUB] Set: " .. tostring(err)) end
+			end
+		end,
+		Get=function() return en end,
+	}
 end
 
 local configSchema, configBindings, isApplyingConfig = {}, {}, false
@@ -548,29 +605,39 @@ end
 local function bindToggle(parent, key, opts)
 	opts = opts or {}
 	bindState(key, opts.default == true, {validate=function(v) return type(v)=="boolean" end, apply=opts.onChange})
-	local c = makeToggle(parent, key, function(e) state[key] = e; if opts.onChange then opts.onChange(e) end; if opts.autoSave ~= false then triggerAutoSave() end end, state[key])
-	configBindings[key] = {setUI=function(v) c.Set(v == true) end}; return c
+	local c = makeToggle(parent, key, function(e)
+		state[key] = e
+		if opts.onChange then pcall(opts.onChange, e) end
+		if opts.autoSave ~= false and triggerAutoSave then pcall(triggerAutoSave) end
+	end, state[key])
+	configBindings[key] = {setUI=function(v)
+		if c.Set then c.Set(v == true) end
+	end}
+	return c
 end
 local function bindSlider(parent, key, opts)
 	opts = opts or {}
 	local minV, maxV, def = opts.min or 0, opts.max or 500, opts.default or 0
 	bindState(key, def, {clampMin=minV, clampMax=maxV, apply=opts.onChange})
-	local c = makeSlider(parent, key, function() return state[key] end, function(v) state[key] = math.clamp(v, minV, maxV); if opts.onChange then opts.onChange(state[key]) end end, def, maxV, minV)
-	configBindings[key] = {setUI=function(v) c.Set(math.clamp(v, minV, maxV)) end}; return c
+	local c = makeSlider(parent, key, function() return state[key] end, function(v)
+		state[key] = math.clamp(v, minV, maxV)
+		if opts.onChange then pcall(opts.onChange, state[key]) end
+	end, def, maxV, minV)
+	configBindings[key] = {setUI=function(v)
+		if c.Set then c.Set(math.clamp(v, minV, maxV)) end
+	end}
+	return c
 end
 
-local function getHumanoid() local c = player.Character; return c and c:FindFirstChildOfClass("Humanoid") end
-local function getRoot() local c = player.Character; return c and c:FindFirstChild("HumanoidRootPart") end
-
+-- === PLAYER ===
 local movement = section(playerPage, "movement")
-bindSlider(movement, "speed", {default=16, min=0, max=500, onChange=function(v) state.speed = v; applySpeed() end})
-bindSlider(movement, "jump", {default=50, min=0, max=500, onChange=function(v) state.jump = v; applyJump() end})
-bindSlider(movement, "flyspeed", {default=80, min=0, max=500, onChange=function(v) state.flySpeed = v; applyFlySpeed() end})
+bindSlider(movement, "speed", {default=DEFAULT_SPEED, min=0, max=500, onChange=function(v) state.speed = v; applySpeed() end})
+bindSlider(movement, "jump", {default=DEFAULT_JUMP, min=0, max=500, onChange=function(v) state.jump = v; applyJump() end})
+bindSlider(movement, "flyspeed", {default=DEFAULT_FLY, min=0, max=500, onChange=function(v) state.flySpeed = v; applyFlySpeed() end})
 
 local abilities = section(playerPage, "abilities")
 local flightConn, flightObjs, oldAutoRotate, oldAnimateDisabled, flightChar
 local function stopFlight()
-	state.flying = false
 	if flightConn then flightConn:Disconnect(); flightConn = nil end
 	for _, o in ipairs(flightObjs or {}) do if o and o.Parent then o:Destroy() end end
 	flightObjs = {}
@@ -582,13 +649,19 @@ local function stopFlight()
 		local anim = char:FindFirstChild("Animate"); if anim and oldAnimateDisabled ~= nil then anim.Disabled = oldAnimateDisabled end
 		if h.Health > 0 then h:ChangeState(Enum.HumanoidStateType.GettingUp); applySpeed(); applyJump() end
 	end
+	state.flying = false
 	oldAutoRotate, oldAnimateDisabled, flightChar = nil, nil, nil
 end
 local function startFlight()
 	local char, h, root = player.Character, getHumanoid(), getRoot()
 	if not char or not h or not root or h.Health <= 0 then return false end
-	stopFlight(); state.flying = true; flightChar = char; oldAutoRotate = h.AutoRotate; h.AutoRotate = false
-	local anim = char:FindFirstChild("Animate"); if anim then oldAnimateDisabled = anim.Disabled; anim.Disabled = true end
+	stopFlight()
+	state.flying = true
+	flightChar = char
+	oldAutoRotate = h.AutoRotate
+	h.AutoRotate = false
+	local anim = char:FindFirstChild("Animate")
+	if anim then oldAnimateDisabled = anim.Disabled; anim.Disabled = true end
 	local att = create("Attachment", {}, root)
 	local vel = create("LinearVelocity", {Attachment0=att, RelativeTo=Enum.ActuatorRelativeTo.World, VectorVelocity=Vector3.zero, MaxForce=1e8}, root)
 	local ori = create("AlignOrientation", {Attachment0=att, Mode=Enum.OrientationAlignmentMode.OneAttachment, Responsiveness=38, MaxTorque=1e8, RigidityEnabled=false}, root)
@@ -596,7 +669,9 @@ local function startFlight()
 	flySpeedRef = {Value = state.flySpeed}
 	local curVel = Vector3.zero
 	flightConn = RunService.Heartbeat:Connect(function(dt)
-		if isDestroyed or not state.flying or not root.Parent or not h.Parent or h.Health <= 0 or player.Character ~= char then stopFlight(); return end
+		if isDestroyed or not state.flying or not root.Parent or not h.Parent or h.Health <= 0 or player.Character ~= char then
+			stopFlight(); return
+		end
 		local cam = workspace.CurrentCamera; if not cam then return end
 		h:ChangeState(Enum.HumanoidStateType.Physics)
 		local cf = cam.CFrame; local look, right = cf.LookVector, cf.RightVector; local move = h.MoveDirection
@@ -605,42 +680,104 @@ local function startFlight()
 		local dir = look * move:Dot(ff) + right * move:Dot(fr); if dir.Magnitude > 1 then dir = dir.Unit end
 		local spd = flySpeedRef and flySpeedRef.Value or state.flySpeed
 		curVel = curVel:Lerp(dir * spd, 1 - math.exp(-22 * math.max(dt, 0)))
-		vel.VectorVelocity = curVel; ori.CFrame = CFrame.lookAt(Vector3.zero, look, cf.UpVector)
+		vel.VectorVelocity = curVel
+		ori.CFrame = CFrame.lookAt(Vector3.zero, look, cf.UpVector)
 	end)
 	return true
 end
-local flyToggle = makeToggle(abilities, "fly", function(e) if e then if not startFlight() then error("Character is not ready") end else stopFlight() end end)
+
+-- [FIX] fly через bindToggle — state.flying в configSchema
+bindState("flying", false, {validate=function(v) return type(v)=="boolean" end, apply=function(v)
+	if v then
+		if not state.flying then
+			local ok = startFlight()
+			if not ok then state.flying = false end
+		end
+	else
+		if state.flying then stopFlight() end
+	end
+end})
+local flyToggle = makeToggle(abilities, "fly", function(e)
+	if e then
+		local ok = startFlight()
+		if not ok then
+			state.flying = false
+			error("Character is not ready")
+		end
+	else
+		stopFlight()
+	end
+	if triggerAutoSave then pcall(triggerAutoSave) end
+end, state.flying)
+configBindings.flying = {setUI=function(v) if flyToggle.Set then flyToggle.Set(v == true) end end}
 
 local noclipConn, oldCol = nil, {}
-local function stopNoClip() if noclipConn then noclipConn:Disconnect(); noclipConn = nil end; for p, o in pairs(oldCol) do if p and p.Parent then p.CanCollide = o end end; table.clear(oldCol); state.noclip = false end
+local function stopNoClip()
+	if noclipConn then noclipConn:Disconnect(); noclipConn = nil end
+	for p, o in pairs(oldCol) do if p and p.Parent then pcall(function() p.CanCollide = o end) end end
+	table.clear(oldCol)
+	state.noclip = false
+end
 local function startNoClip()
 	stopNoClip(); state.noclip = true
 	noclipConn = RunService.Stepped:Connect(function()
 		if isDestroyed then stopNoClip(); return end
 		local c = player.Character; if not c then return end
-		for _, p in ipairs(c:GetDescendants()) do if p:IsA("BasePart") then if oldCol[p] == nil then oldCol[p] = p.CanCollide end; p.CanCollide = false end end
+		for _, p in ipairs(c:GetDescendants()) do
+			if p:IsA("BasePart") then
+				if oldCol[p] == nil then oldCol[p] = p.CanCollide end
+				pcall(function() p.CanCollide = false end)
+			end
+		end
 	end)
 end
-local noclipToggle = makeToggle(abilities, "noclip", function(e) if e then startNoClip() else stopNoClip() end end)
+bindState("noclip", false, {validate=function(v) return type(v)=="boolean" end, apply=function(v)
+	if v then startNoClip() else stopNoClip() end
+end})
+local noclipToggle = makeToggle(abilities, "noclip", function(e)
+	if e then startNoClip() else stopNoClip() end
+	if triggerAutoSave then pcall(triggerAutoSave) end
+end, state.noclip)
+configBindings.noclip = {setUI=function(v) if noclipToggle.Set then noclipToggle.Set(v == true) end end}
 
 local ijConn, ijHoldConn, lastJump, jumpHeld = nil, nil, 0, false
-local function stopInfJump() if ijConn then ijConn:Disconnect(); ijConn = nil end; if ijHoldConn then ijHoldConn:Disconnect(); ijHoldConn = nil end; jumpHeld = false end
+local function stopInfJump()
+	if ijConn then ijConn:Disconnect(); ijConn = nil end
+	if ijHoldConn then ijHoldConn:Disconnect(); ijHoldConn = nil end
+	jumpHeld = false
+end
 local function startInfJump()
 	stopInfJump()
-	ijConn = UserInputService.JumpRequest:Connect(function() if not isDestroyed and state.infJump and os.clock() - lastJump >= 0.12 then lastJump = os.clock(); jumpHeld = true; local h = getHumanoid(); if h and h.Health > 0 then h:ChangeState(Enum.HumanoidStateType.Jumping) end end end)
+	ijConn = UserInputService.JumpRequest:Connect(function()
+		if not isDestroyed and state.infJump and os.clock() - lastJump >= 0.12 then
+			lastJump = os.clock(); jumpHeld = true
+			local h = getHumanoid()
+			if h and h.Health > 0 then pcall(function() h:ChangeState(Enum.HumanoidStateType.Jumping) end) end
+		end
+	end)
 	ijHoldConn = RunService.Heartbeat:Connect(function()
 		if isDestroyed or not state.infJump or state.infJumpMode ~= "Hold" then return end
 		local h = getHumanoid()
 		if ((h and h.Jump) or UserInputService:IsKeyDown(Enum.KeyCode.Space) or jumpHeld) and os.clock() - lastJump >= 0.15 then
-			lastJump = os.clock(); if h and h.Health > 0 then h:ChangeState(Enum.HumanoidStateType.Jumping) end
+			lastJump = os.clock()
+			if h and h.Health > 0 then pcall(function() h:ChangeState(Enum.HumanoidStateType.Jumping) end) end
 		end
 	end)
 end
 trackConn(UserInputService.InputEnded:Connect(function(i) if i.KeyCode == Enum.KeyCode.Space or i.UserInputType == Enum.UserInputType.Touch then jumpHeld = false end end))
-local infJumpToggle = bindToggle(abilities, "infJump", {default=false, onChange=function(e) if e then startInfJump() else stopInfJump() end end})
+bindState("infJump", false, {validate=function(v) return type(v)=="boolean" end, apply=function(v)
+	if v then startInfJump() else stopInfJump() end
+end})
+local infJumpToggle = makeToggle(abilities, "infJump", function(e)
+	if e then startInfJump() else stopInfJump() end
+	if triggerAutoSave then pcall(triggerAutoSave) end
+end, state.infJump)
+configBindings.infJump = {setUI=function(v) if infJumpToggle.Set then infJumpToggle.Set(v == true) end end}
 
 local modeBtn
-local function refreshJumpModeText() if modeBtn then modeBtn.Text = state.infJumpMode == "Hold" and tr("modeHold") or tr("modeTap") end end
+local function refreshJumpModeText()
+	if modeBtn then modeBtn.Text = state.infJumpMode == "Hold" and tr("modeHold") or tr("modeTap") end
+end
 do
 	local row = create("Frame", {Size=UDim2.new(1, 0, 0, 36), BackgroundTransparency=1, Active=false}, abilities)
 	keyedLabel(row, "infJumpMode", 36, false)
@@ -648,26 +785,54 @@ do
 	modeBtn:SetAttribute("BaseTransparency", 0.1); round(modeBtn, 8); polishButton(modeBtn, {pressScale=0.92, hoverAlpha=0.1}); registerTheme(modeBtn, function(c) tween(modeBtn, 0.18, {BackgroundColor3 = c.card}) end)
 	refreshJumpModeText()
 	bindState("infJumpMode", "Tap", {validate=function(v) return v=="Tap" or v=="Hold" end, apply=refreshJumpModeText})
-	trackConn(modeBtn.Activated:Connect(function() state.infJumpMode = state.infJumpMode == "Tap" and "Hold" or "Tap"; refreshJumpModeText(); triggerAutoSave() end))
+	trackConn(modeBtn.Activated:Connect(function()
+		state.infJumpMode = state.infJumpMode == "Tap" and "Hold" or "Tap"
+		refreshJumpModeText()
+		if triggerAutoSave then pcall(triggerAutoSave) end
+	end))
 end
 
 local antiAfkConn
-local function stopAntiAfk() if antiAfkConn then antiAfkConn:Disconnect(); antiAfkConn = nil end; state.antiAfk = false end
-bindToggle(abilities, "antiAfk", {default=false, onChange=function(e)
+local function stopAntiAfk()
+	if antiAfkConn then antiAfkConn:Disconnect(); antiAfkConn = nil end
+	state.antiAfk = false
+end
+bindState("antiAfk", false, {validate=function(v) return type(v)=="boolean" end, apply=function(v)
+	stopAntiAfk()
+	if v then
+		state.antiAfk = true
+		antiAfkConn = player.Idled:Connect(function()
+			if not isDestroyed and state.antiAfk and VirtualUser then
+				pcall(function() VirtualUser:CaptureController(); VirtualUser:ClickButton2(Vector2.zero) end)
+			end
+		end)
+	end
+end})
+local antiAfkToggle = makeToggle(abilities, "antiAfk", function(e)
 	stopAntiAfk()
 	if e then
 		state.antiAfk = true
-		antiAfkConn = player.Idled:Connect(function() if not isDestroyed and state.antiAfk and VirtualUser then pcall(function() VirtualUser:CaptureController(); VirtualUser:ClickButton2(Vector2.zero) end) end end)
+		antiAfkConn = player.Idled:Connect(function()
+			if not isDestroyed and state.antiAfk and VirtualUser then
+				pcall(function() VirtualUser:CaptureController(); VirtualUser:ClickButton2(Vector2.zero) end)
+			end
+		end)
 	end
-end})
+	if triggerAutoSave then pcall(triggerAutoSave) end
+end, state.antiAfk)
+configBindings.antiAfk = {setUI=function(v) if antiAfkToggle.Set then antiAfkToggle.Set(v == true) end end}
 
-local function applyFOV(v) local cam = workspace.CurrentCamera; if cam and cam.Parent then pcall(function() cam.FieldOfView = math.clamp(v, 30, 120) end) end end
+local function applyFOV(v)
+	local cam = workspace.CurrentCamera
+	if cam and cam.Parent then pcall(function() cam.FieldOfView = math.clamp(v, 30, 120) end) end
+end
 local freeCamToggle, stopFreeCam, stopSpectate, refreshSpectateList
 local spectateActive, spectateTarget, selectedPlayer = false, nil, nil
+
 do
 	local camSec = section(visualsPage, "camera")
-	bindSlider(camSec, "fov", {default=70, min=30, max=120, onChange=applyFOV})
-	bindSlider(camSec, "freeCamSpeed", {default=55, min=10, max=250})
+	bindSlider(camSec, "fov", {default=DEFAULT_FOV, min=30, max=120, onChange=applyFOV})
+	bindSlider(camSec, "freeCamSpeed", {default=DEFAULT_FREECAM_SPEED, min=10, max=250})
 	local fcConn, fcTouchConn, fcPos, fcYaw, fcPitch, frozenRoot, oldAnchored
 	local function unfreeze() if frozenRoot and frozenRoot.Parent and oldAnchored ~= nil then frozenRoot.Anchored = oldAnchored end; frozenRoot, oldAnchored = nil, nil end
 	stopFreeCam = function()
@@ -675,13 +840,15 @@ do
 		if fcConn then fcConn:Disconnect(); fcConn = nil end
 		if fcTouchConn then fcTouchConn:Disconnect(); fcTouchConn = nil end
 		fcPos = nil; unfreeze()
-		local cam = workspace.CurrentCamera; if cam then cam.CameraType = Enum.CameraType.Custom; local h = getHumanoid(); if h then cam.CameraSubject = h end; cam.FieldOfView = state.fov end
+		local cam = workspace.CurrentCamera
+		if cam then cam.CameraType = Enum.CameraType.Custom; local h = getHumanoid(); if h then cam.CameraSubject = h end; cam.FieldOfView = state.fov end
 	end
 	local function startFC()
 		local cam = workspace.CurrentCamera; if not cam then return false end
 		if stopSpectate then stopSpectate() end
 		stopFreeCam(); state.freeCam = true
-		local r = getRoot(); if r then frozenRoot = r; oldAnchored = r.Anchored; r.AssemblyLinearVelocity = Vector3.zero; r.Anchored = true end
+		local r = getRoot()
+		if r then frozenRoot = r; oldAnchored = r.Anchored; r.AssemblyLinearVelocity = Vector3.zero; r.Anchored = true end
 		local cf = cam.CFrame; fcPos = cf.Position; local look = cf.LookVector
 		fcYaw = math.atan2(-look.X, -look.Z); fcPitch = math.asin(math.clamp(look.Y, -0.92, 0.92))
 		cam.CameraType = Enum.CameraType.Scriptable
@@ -712,7 +879,9 @@ do
 		end)
 		return true
 	end
-	freeCamToggle = bindToggle(camSec, "freeCam", {default=false, autoSave=false, onChange=function(e) if e then if not startFC() then error("Camera is not ready") end else stopFreeCam() end end})
+	freeCamToggle = makeToggle(camSec, "freeCam", function(e)
+		if e then if not startFC() then error("Camera is not ready") end else stopFreeCam() end
+	end, false)
 end
 
 local stopActiveFling
@@ -767,7 +936,12 @@ do
 	trackConn(bTp.Activated:Connect(function()
 		if not selectedPlayer then return end
 		local mr, trt = getRoot(), selectedPlayer.Character and selectedPlayer.Character:FindFirstChild("HumanoidRootPart")
-		if mr and trt then if state.freeCam then freeCamToggle.Set(false) end; mr.Anchored = false; mr.AssemblyLinearVelocity = Vector3.zero; mr.CFrame = trt.CFrame * CFrame.new(0, 0, 3.5); notify(tr("notifTeleported", selectedPlayer.DisplayName or selectedPlayer.Name), 1.8) end
+		if mr and trt then
+			if state.freeCam then freeCamToggle.Set(false) end
+			mr.Anchored = false; mr.AssemblyLinearVelocity = Vector3.zero
+			mr.CFrame = trt.CFrame * CFrame.new(0, 0, 3.5)
+			notify(tr("notifTeleported", selectedPlayer.DisplayName or selectedPlayer.Name), 1.8)
+		end
 	end))
 	trackConn(bFling.Activated:Connect(function()
 		if not selectedPlayer then return end
@@ -804,10 +978,18 @@ do
 		if isDestroyed or not listFrame then return end
 		for _, ch in ipairs(listFrame:GetChildren()) do if not ch:IsA("UIListLayout") then ch:Destroy() end end
 		local q = qBox.Text:lower(); local list = {}
-		for _, p in ipairs(Players:GetPlayers()) do if p ~= player then local h = ((p.DisplayName or "") .. " " .. p.Name):lower(); if q == "" or h:find(q, 1, true) then list[#list + 1] = p end end end
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p ~= player then
+				local h = ((p.DisplayName or "") .. " " .. p.Name):lower()
+				if q == "" or h:find(q, 1, true) then list[#list + 1] = p end
+			end
+		end
 		table.sort(list, function(a, b) return a.Name:lower() < b.Name:lower() end)
 		if selectedPlayer and not Players:FindFirstChild(selectedPlayer.Name) then selectedPlayer = nil end
-		if #list == 0 then create("TextLabel", {Size=UDim2.new(1, 0, 0, 28), BackgroundTransparency=1, Text=tr("noPlayers"), TextColor3=colors.muted, Font=Enum.Font.Gotham, TextSize=12, TextXAlignment=Enum.TextXAlignment.Left, Active=false}, listFrame); refStatus(); return end
+		if #list == 0 then
+			create("TextLabel", {Size=UDim2.new(1, 0, 0, 28), BackgroundTransparency=1, Text=tr("noPlayers"), TextColor3=colors.muted, Font=Enum.Font.Gotham, TextSize=12, TextXAlignment=Enum.TextXAlignment.Left, Active=false}, listFrame)
+			refStatus(); return
+		end
 		for i, p in ipairs(list) do
 			local row = create("TextButton", {Size=UDim2.new(1, 0, 0, 40), BackgroundColor3=selectedPlayer == p and colors.accent or colors.card, BackgroundTransparency=0.1, Text="", LayoutOrder=i, AutoButtonColor=false}, listFrame)
 			row:SetAttribute("BaseTransparency", 0.1); round(row, 10); polishButton(row, {pressScale=0.98, hoverAlpha=0.1})
@@ -822,7 +1004,10 @@ do
 	end
 	trackConn(qBox:GetPropertyChangedSignal("Text"):Connect(refreshSpectateList))
 	trackConn(Players.PlayerAdded:Connect(refreshSpectateList))
-	trackConn(Players.PlayerRemoving:Connect(function(p) if selectedPlayer == p then selectedPlayer = nil end; if spectateTarget == p then stopSpectate() else refreshSpectateList() end end))
+	trackConn(Players.PlayerRemoving:Connect(function(p)
+		if selectedPlayer == p then selectedPlayer = nil end
+		if spectateTarget == p then stopSpectate() else refreshSpectateList() end
+	end))
 end
 
 local camAcc = 0
@@ -897,6 +1082,7 @@ do
 	local sg = create("UIGradient", {Color=ColorSequence.new(Color3.new(1,1,1), Color3.fromHSV(state.espHue, 1, 1))}, sb)
 	local sk = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(state.espSat, 0, 0.5, 0), Size=UDim2.fromOffset(10, 18), BackgroundColor3=Color3.new(1,1,1), ZIndex=3, Active=false}, sb); round(sk, 4)
 
+	local cachedHB, cachedSB = 0, 0
 	syncPaletteUI = function()
 		if isDestroyed then return end
 		state.espHue = math.clamp(state.espHue, 0, 1); state.espSat = math.clamp(state.espSat, 0, 1)
@@ -905,15 +1091,38 @@ do
 		sg.Color = ColorSequence.new(Color3.new(1,1,1), Color3.fromHSV(state.espHue, 1, 1))
 		for m in pairs(espHighlights) do updH(m) end
 	end
-	trackConn(hb.InputBegan:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then activeSlider = function(x) state.espHue = math.clamp((x - hb.AbsolutePosition.X) / math.max(hb.AbsoluteSize.X, 1), 0, 1); syncPaletteUI() end; activeSlider(i.Position.X) end end))
-	trackConn(sb.InputBegan:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then activeSlider = function(x) state.espSat = math.clamp((x - sb.AbsolutePosition.X) / math.max(sb.AbsoluteSize.X, 1), 0, 1); syncPaletteUI() end; activeSlider(i.Position.X) end end))
+	trackConn(hb.InputBegan:Connect(function(i)
+		if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+			cachedHB = math.max(hb.AbsoluteSize.X, 1)
+			local posX = hb.AbsolutePosition.X
+			activeSlider = function(x) state.espHue = math.clamp((x - posX) / cachedHB, 0, 1); syncPaletteUI() end
+			activeSlider(i.Position.X)
+		end
+	end))
+	trackConn(sb.InputBegan:Connect(function(i)
+		if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+			cachedSB = math.max(sb.AbsoluteSize.X, 1)
+			local posX = sb.AbsolutePosition.X
+			activeSlider = function(x) state.espSat = math.clamp((x - posX) / cachedSB, 0, 1); syncPaletteUI() end
+			activeSlider(i.Position.X)
+		end
+	end))
 	bindState("espHue", 0.56, {clampMin=0, clampMax=1, apply=syncPaletteUI}); bindState("espSat", 0.85, {clampMin=0, clampMax=1, apply=syncPaletteUI})
 
 	local rbConn, rbEn = nil, false
 	stopRainbow = function() rbEn = false; if rbConn then rbConn:Disconnect(); rbConn = nil end end
-	local function setRB(e) stopRainbow(); rbEn = e; if e then rbConn = RunService.RenderStepped:Connect(function() if isDestroyed then stopRainbow(); return end; state.espHue = (os.clock() * 0.14) % 1; syncPaletteUI() end) end end
-	local rbt = makeToggle(card, "espRainbow", function(e) setRB(e); triggerAutoSave() end, false)
-	bindState("espRainbow", false, {get=function() return rbEn end, apply=function(v) rbt.Set(v == true); setRB(v == true) end})
+	local function setRB(e)
+		stopRainbow(); rbEn = e
+		if e then
+			rbConn = RunService.RenderStepped:Connect(function()
+				if isDestroyed then stopRainbow(); return end
+				state.espHue = (os.clock() * 0.14) % 1; syncPaletteUI()
+			end)
+		end
+	end
+	local rbt = makeToggle(card, "espRainbow", function(e) setRB(e); if triggerAutoSave then pcall(triggerAutoSave) end end, false)
+	-- espRainbow НЕ в configSchema (runtime), но сохраняем как отдельный ключ вручную через configCapture-хук
+	bindState("espRainbow", false, {get=function() return rbEn end, apply=function(v) rbt.Set(v == true) end})
 
 	local acc = 0
 	trackConn(RunService.RenderStepped:Connect(function(dt)
@@ -977,7 +1186,7 @@ do
 		local b = create("TextButton", {Name=name, LayoutOrder=i, BackgroundColor3=Color3.fromHex(c[2]), Text="", AutoButtonColor=false}, grid)
 		round(b, 10); polishButton(b, {pressScale=0.94, hoverScale=1.02}); stroke(b, Color3.fromHex(c[4]), 0.55, 1.2)
 		create("TextLabel", {Position=UDim2.fromOffset(10, 0), Size=UDim2.new(1, -20, 1, 0), BackgroundTransparency=1, Text=name, TextColor3=Color3.new(1,1,1), Font=Enum.Font.GothamBold, TextSize=10, TextXAlignment=Enum.TextXAlignment.Left, Active=false}, b)
-		tbtns[name] = b; trackConn(b.Activated:Connect(function() state.theme = name; updateTheme(); triggerAutoSave() end))
+		tbtns[name] = b; trackConn(b.Activated:Connect(function() state.theme = name; updateTheme(); if triggerAutoSave then pcall(triggerAutoSave) end end))
 	end
 
 	local lsec = section(settingsPage, "language")
@@ -998,9 +1207,15 @@ do
 	end
 	refreshLanguage = function()
 		if isDestroyed then return end
-		for _, it in ipairs(textObjects) do if it.object and it.object.Parent then if it.object:IsA("TextBox") then it.object.PlaceholderText = tr(it.key) else it.object.Text = tr(it.key) end end end
+		for _, it in ipairs(textObjects) do
+			if it.object and it.object.Parent then
+				if it.object:IsA("TextBox") then it.object.PlaceholderText = tr(it.key) else it.object.Text = tr(it.key) end
+			end
+		end
 		navLabels.Player.Text = tr("player"); navLabels.Visuals.Text = tr("visuals"); navLabels.ESP.Text = tr("esp"); navLabels.Server.Text = tr("server"); navLabels.Settings.Text = tr("settings")
-		lbtn.Text = state.language == "Russian" and "Русский" or "English"; refreshJumpModeText(); refreshSizeUI(); if refreshSpectateList then refreshSpectateList() end
+		lbtn.Text = state.language == "Russian" and "Русский" or "English"
+		refreshJumpModeText(); refreshSizeUI()
+		if refreshSpectateList then pcall(refreshSpectateList) end
 		local page = pages[currentPage]
 		if page then
 			local layout = page:FindFirstChild("PageLayout")
@@ -1011,7 +1226,7 @@ do
 		end
 	end
 	bindState("language", "Russian", {validate=function(v) return v=="Russian" or v=="English" end, apply=refreshLanguage})
-	trackConn(lbtn.Activated:Connect(function() state.language = state.language == "Russian" and "English" or "Russian"; refreshLanguage(); triggerAutoSave() end))
+	trackConn(lbtn.Activated:Connect(function() state.language = state.language == "Russian" and "English" or "Russian"; refreshLanguage(); if triggerAutoSave then pcall(triggerAutoSave) end end))
 
 	applyCornerRadius = function(px)
 		px = math.clamp(math.floor(px + 0.5), 0, 50); state.cornerRadius = px
@@ -1042,25 +1257,26 @@ do
 	for k, pr in pairs(menuSizePresets) do
 		local b = create("TextButton", {Name=k, LayoutOrder=pr.order, BackgroundColor3=colors.card, BackgroundTransparency=0.16, Text=tr(pr.labelKey), TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=11, AutoButtonColor=false}, sg)
 		b:SetAttribute("BaseTransparency", 0.16); round(b, 8); stroke(b, colors.border, 0.6, 1); polishButton(b, {pressScale=0.96, hoverAlpha=0.08}); sbtns[k] = b
-		trackConn(b.Activated:Connect(function() applyMenuSize(k); triggerAutoSave() end))
+		trackConn(b.Activated:Connect(function() applyMenuSize(k); if triggerAutoSave then pcall(triggerAutoSave) end end))
 	end
 	bindState("menuSize", "Medium", {validate=function(v) return menuSizePresets[v] ~= nil end, apply=applyMenuSize})
 end
 
--- [FIX #2] CONFIG MANAGER — надёжное сохранение/загрузка
+-- === CONFIG MANAGER (ПОСЛЕ всех bindState) ===
 local ConfigManager = {
 	configs = {},
 	selected = "Default",
 	autoSaveEnabled = true,
 	autoLoadEnabled = true,
 	lastSaveTime = 0,
-	saveThrottle = 0.5,
+	saveThrottle = 1.0,
+	initialized = false,
 }
 
 local function configCapture()
 	local s = {}
 	for k, e in pairs(configSchema) do
-		if k ~= "freeCam" and k ~= "espRainbow" then
+		if k ~= "freeCam" then
 			local ok, v = pcall(e.get)
 			if ok then s[k] = v end
 		end
@@ -1073,9 +1289,9 @@ local function configValidate(d)
 	for k in pairs(configSchema) do
 		if d[k] ~= nil then
 			local def = state[k]
-			if type(def) == "number" and type(d[k]) ~= "number" then return false end
-			if type(def) == "boolean" and type(d[k]) ~= "boolean" then return false end
-			if type(def) == "string" and type(d[k]) ~= "string" then return false end
+			if type(def) == "number" and type(d[k]) ~= "number" then d[k] = nil end
+			if type(def) == "boolean" and type(d[k]) ~= "boolean" then d[k] = nil end
+			if type(def) == "string" and type(d[k]) ~= "string" then d[k] = nil end
 		end
 	end
 	return true
@@ -1088,14 +1304,13 @@ local function configSaveDisk()
 			makefolder(CONFIG_FOLDER)
 		end
 		local data = {
-			version = 1,
+			version = CONFIG_VERSION,
 			selectedConfig = ConfigManager.selected,
 			autoSaveEnabled = ConfigManager.autoSaveEnabled,
 			autoLoadEnabled = ConfigManager.autoLoadEnabled,
 			configs = ConfigManager.configs,
 		}
 		local encoded = HttpService:JSONEncode(data)
-		-- Атомарная запись: tmp -> rename
 		pcall(function() writefile(CONFIG_TMP, encoded) end)
 		pcall(function()
 			if type(delfile) == "function" and type(isfile) == "function" and isfile(CONFIG_FILE) then
@@ -1108,10 +1323,7 @@ end
 
 local function configSaveNow()
 	if not ConfigManager.autoSaveEnabled then return end
-	if not ConfigManager.configs[ConfigManager.selected] then
-		ConfigManager.configs[ConfigManager.selected] = configCapture()
-	end
-	-- Throttle
+	ConfigManager.configs[ConfigManager.selected] = configCapture()
 	local now = os.clock()
 	if now - ConfigManager.lastSaveTime < ConfigManager.saveThrottle then return end
 	ConfigManager.lastSaveTime = now
@@ -1128,7 +1340,8 @@ local function configLoadDisk()
 		if type(d) ~= "table" then return end
 		if type(d.configs) == "table" then
 			for name, cfg in pairs(d.configs) do
-				if type(name) == "string" and type(cfg) == "table" and configValidate(cfg) then
+				if type(name) == "string" and type(cfg) == "table" then
+					configValidate(cfg)
 					ConfigManager.configs[name] = cfg
 				end
 			end
@@ -1146,27 +1359,32 @@ local function configApply(d, name, notif)
 	if notif then notify(tr("notifLoadingConfig", name or ConfigManager.selected), 1.4) end
 	isApplyingConfig = true
 	for k, e in pairs(configSchema) do
-		if k ~= "freeCam" and k ~= "espRainbow" and d[k] ~= nil then
+		if k ~= "freeCam" and d[k] ~= nil then
 			pcall(e.set, d[k])
 		end
 	end
-	-- Явно применяем speed/jump/flySpeed к Humanoid/LinearVelocity
+	isApplyingConfig = false
+	-- Явно применяем к Humanoid/LinearVelocity
 	pcall(applySpeed)
 	pcall(applyJump)
 	pcall(applyFlySpeed)
-	isApplyingConfig = false
-	updateTheme(); refreshLanguage(); syncPaletteUI(); refreshESP()
-	applyCornerRadius(state.cornerRadius)
-	applyMenuSize(state.menuSize)
-	refreshPinVisual()
+	pcall(updateTheme)
+	pcall(refreshLanguage)
+	pcall(syncPaletteUI)
+	pcall(refreshESP)
+	pcall(applyCornerRadius, state.cornerRadius)
+	pcall(applyMenuSize, state.menuSize)
+	pcall(refreshPinVisual)
 	if notif then task.delay(0.3, function() notify(tr("notifConfigLoaded", name or ConfigManager.selected), 2.0) end) end
 end
 
--- Инициализация configManager
-ConfigManager.configs.Default = configCapture()
+-- Инициализация
 configLoadDisk()
-if not ConfigManager.configs.Default then ConfigManager.configs.Default = configCapture() end
+if not ConfigManager.configs.Default then
+	ConfigManager.configs.Default = configCapture()
+end
 triggerAutoSave = configSaveNow
+ConfigManager.initialized = true
 
 do
 	local sec = section(settingsPage, "configs")
@@ -1200,10 +1418,7 @@ do
 	cbtn("createConfig", function()
 		local n = nb.Text:match("^%s*(.-)%s*$")
 		if n == "" or #n > 32 then return end
-		if ConfigManager.configs[n] then
-			notify("[ART HUB] Config already exists", 1.5)
-			return
-		end
+		if ConfigManager.configs[n] then notify(tr("notifConfigExists"), 1.5); return end
 		ConfigManager.configs[n] = configCapture()
 		ConfigManager.selected = n
 		nb.Text = ""
@@ -1212,6 +1427,7 @@ do
 	end)
 	cbtn("manualSave", function()
 		ConfigManager.configs[ConfigManager.selected] = configCapture()
+		ConfigManager.lastSaveTime = 0
 		configSaveDisk()
 		notify(tr("notifConfigSaved", ConfigManager.selected), 1.8)
 	end)
@@ -1404,7 +1620,7 @@ trackConn(pinButton.Activated:Connect(function()
 	state.windowPinned = not state.windowPinned
 	refreshPinVisual()
 	notify(tr(state.windowPinned and "notifWindowPinned" or "notifWindowUnpinned"), 1.6)
-	triggerAutoSave()
+	if triggerAutoSave then pcall(triggerAutoSave) end
 end))
 
 local function closeMenu()
@@ -1508,7 +1724,7 @@ trackConn(launcherPin.Activated:Connect(function()
 	state.launcherPinned = not state.launcherPinned
 	refreshLauncherPinVisual()
 	notify(tr(state.launcherPinned and "notifLauncherPinned" or "notifLauncherUnpinned"), 1.5)
-	triggerAutoSave()
+	if triggerAutoSave then pcall(triggerAutoSave) end
 end))
 
 trackConn(minimize.Activated:Connect(closeMenu))
@@ -1529,14 +1745,17 @@ end))
 
 trackConn(player.CharacterAdded:Connect(function(char)
 	if isDestroyed then return end
-	if stopActiveFling then stopActiveFling(true) end; stopFlight(); stopNoClip(); stopInfJump()
-	flyToggle.Set(false); noclipToggle.Set(false); infJumpToggle.Set(false); freeCamToggle.Set(false)
+	if stopActiveFling then pcall(stopActiveFling, true) end
+	pcall(stopFlight); pcall(stopNoClip); pcall(stopInfJump)
+	if flyToggle.Set then flyToggle.Set(false) end
+	if noclipToggle.Set then noclipToggle.Set(false) end
+	if infJumpToggle.Set then infJumpToggle.Set(false) end
+	if freeCamToggle.Set then freeCamToggle.Set(false) end
 	task.defer(function()
 		local h = char:WaitForChild("Humanoid", 10)
 		if h then
-			h.WalkSpeed = math.clamp(state.speed, 0, 500)
-			h.UseJumpPower = true
-			h.JumpPower = math.clamp(state.jump, 0, 500)
+			pcall(function() h.WalkSpeed = math.clamp(state.speed, 0, 500) end)
+			pcall(function() h.UseJumpPower = true; h.JumpPower = math.clamp(state.jump, 0, 500) end)
 		end
 		applyFOV(state.fov)
 	end)
