@@ -1,4 +1,4 @@
---[[ ART HUB LocalScript / Executor ]]
+--[[ ART HUB LocalScript / Executor (Fixed & Hardened) ]]
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -7,7 +7,6 @@ local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
 local TeleportService = game:GetService("TeleportService")
 local GuiService = game:GetService("GuiService")
-local CoreGui = game:GetService("CoreGui")
 
 local VirtualUser = nil
 pcall(function()
@@ -15,17 +14,34 @@ pcall(function()
 end)
 
 local player = Players.LocalPlayer
+if not player then return end
 local playerGui = player:WaitForChild("PlayerGui")
 
-for _, name in ipairs({"ART HUB", "ArtHUB", "ARTHUB_TopbarGui", "ARTHUB_ShieldESP"}) do
-	local oldGui = playerGui:FindFirstChild(name)
-	if oldGui then oldGui:Destroy() end
+local function getGuiParent()
+	if gethui then
+		local ok, hui = pcall(gethui)
+		if ok and hui then return hui end
+	end
+	return playerGui
+end
+
+local guiParent = getGuiParent()
+
+for _, root in ipairs({playerGui, guiParent}) do
+	for _, name in ipairs({"ART HUB", "ArtHUB", "ARTHUB_TopbarGui", "ARTHUB_ShieldESP"}) do
+		local oldGui = root:FindFirstChild(name)
+		if oldGui then
+			pcall(function() oldGui:Destroy() end)
+		end
+	end
 end
 
 local function create(class, props, parent)
 	local obj = Instance.new(class)
-	for k, v in pairs(props or {}) do obj[k] = v end
-	obj.Parent = parent
+	for k, v in pairs(props or {}) do
+		obj[k] = v
+	end
+	if parent then obj.Parent = parent end
 	return obj
 end
 
@@ -48,13 +64,17 @@ end
 
 local function tween(obj, duration, props, style, dir)
 	if not obj or not obj.Parent then return end
-	local t = TweenService:Create(
-		obj,
-		TweenInfo.new(duration or 0.22, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out),
-		props
-	)
-	t:Play()
-	return t
+	local ok, t = pcall(function()
+		return TweenService:Create(
+			obj,
+			TweenInfo.new(duration or 0.22, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out),
+			props
+		)
+	end)
+	if ok and t then
+		t:Play()
+		return t
+	end
 end
 
 local function polishButton(button, opts)
@@ -90,7 +110,9 @@ end
 -- === ФАЙЛОВАЯ СИСТЕМА ===
 local CONFIG_FOLDER = "ART HUB"
 local CONFIG_FILE = CONFIG_FOLDER .. "/configs.json"
-local hasFS = type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"
+local hasFS = type(writefile) == "function"
+	and type(readfile) == "function"
+	and type(isfile) == "function"
 
 local translations = {
 	English = {
@@ -215,7 +237,10 @@ local state = {
 
 local function tr(key, ...)
 	local text = (translations[state.language] and translations[state.language][key]) or key
-	if select("#", ...) > 0 then return string.format(text, ...) end
+	if select("#", ...) > 0 then
+		local ok, formatted = pcall(string.format, text, ...)
+		if ok then return formatted end
+	end
 	return text
 end
 
@@ -251,7 +276,7 @@ end
 local gui = create("ScreenGui", {
 	Name="ART HUB", ResetOnSpawn=false, IgnoreGuiInset=true,
 	ZIndexBehavior=Enum.ZIndexBehavior.Sibling, DisplayOrder=80
-}, playerGui)
+}, guiParent)
 local uiScale = create("UIScale", {Scale=0.88}, gui)
 
 -- === УВЕДОМЛЕНИЯ ===
@@ -303,7 +328,11 @@ local function notify(title, duration)
 		tween(card, 0.16, {Position=UDim2.new(1, 32, 0, 0), BackgroundTransparency=1}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 		tween(cardStroke, 0.14, {Transparency=1})
 		local out = tween(label, 0.12, {TextTransparency=1})
-		if out then out.Completed:Connect(function() if wrapper.Parent then wrapper:Destroy() end end) end
+		if out then
+			out.Completed:Connect(function() if wrapper.Parent then wrapper:Destroy() end end)
+		else
+			wrapper:Destroy()
+		end
 	end)
 end
 
@@ -544,6 +573,7 @@ end
 
 -- === КОНФИГИ ===
 local configSchema, configBindings = {}, {}
+local isApplyingConfig = false
 local function bindState(key, defaultValue, opts)
 	opts = opts or {}
 	if state[key] == nil then state[key] = defaultValue end
@@ -557,7 +587,7 @@ local function bindState(key, defaultValue, opts)
 			elseif type(defaultValue)=="string" and type(val)~="string" then val = defaultValue end
 			if opts.validate and not opts.validate(val) then return false end
 			state[key] = val
-			if opts.apply then pcall(opts.apply, val) end
+			if opts.apply and not isApplyingConfig then pcall(opts.apply, val) end
 			if configBindings[key] and configBindings[key].setUI then pcall(configBindings[key].setUI, val) end
 			return true
 		end
@@ -601,7 +631,7 @@ local oldAutoRotate, oldAnimateDisabled, flightCharacter
 local function stopFlight()
 	state.flying = false
 	if flightConnection then flightConnection:Disconnect(); flightConnection = nil end
-	for _, obj in ipairs(flightObjects) do if obj.Parent then obj:Destroy() end end
+	for _, obj in ipairs(flightObjects) do if obj and obj.Parent then obj:Destroy() end end
 	table.clear(flightObjects)
 	local char = flightCharacter or player.Character
 	local h = char and char:FindFirstChildOfClass("Humanoid")
@@ -650,7 +680,7 @@ local flyToggle = makeToggle(abilities, "fly", function(enabled) if enabled then
 local noclipConnection, oldCollision = nil, {}
 local function stopNoClip()
 	if noclipConnection then noclipConnection:Disconnect(); noclipConnection = nil end
-	for part, orig in pairs(oldCollision) do if part.Parent then part.CanCollide = orig end end
+	for part, orig in pairs(oldCollision) do if part and part.Parent then part.CanCollide = orig end end
 	table.clear(oldCollision); state.noclip = false
 end
 local function startNoClip()
@@ -918,8 +948,8 @@ local function flingPlayer(targetPlayer)
 		if part:IsA("BasePart") then savedCollisions[part] = part.CanCollide; part.CanCollide = false end
 	end
 	local att = create("Attachment", {}, myRoot)
-	local lv = create("LinearVelocity", {Attachment0=att, RelativeTo=Enum.ActuatorRelativeTo.World, MaxForce=math.huge, VectorVelocity=Vector3.zero}, myRoot)
-	local av = create("AngularVelocity", {Attachment0=att, RelativeTo=Enum.ActuatorRelativeTo.World, MaxTorque=math.huge, AngularVelocity=Vector3.new(0, 9500, 0)}, myRoot)
+	local lv = create("LinearVelocity", {Attachment0=att, RelativeTo=Enum.ActuatorRelativeTo.World, MaxForce=1e6, VectorVelocity=Vector3.zero}, myRoot)
+	local av = create("AngularVelocity", {Attachment0=att, RelativeTo=Enum.ActuatorRelativeTo.World, MaxTorque=1e6, AngularVelocity=Vector3.new(0, 1200, 0)}, myRoot)
 	local startClock, finished, conn = os.clock(), false, nil
 	local function cleanup(silent)
 		if finished then return end
@@ -929,10 +959,12 @@ local function flingPlayer(targetPlayer)
 		if lv.Parent then lv:Destroy() end
 		if av.Parent then av:Destroy() end
 		if att.Parent then att:Destroy() end
+		for part, orig in pairs(savedCollisions) do if part and part.Parent then part.CanCollide = orig end end
 		if myRoot.Parent and flingGeneration == myGen then
-			myRoot.AssemblyLinearVelocity = Vector3.zero; myRoot.AssemblyAngularVelocity = Vector3.zero; myRoot.CFrame = savedCF
+			myRoot.AssemblyLinearVelocity = Vector3.zero; myRoot.AssemblyAngularVelocity = Vector3.zero
+			local h = myChar:FindFirstChildOfClass("Humanoid")
+			if h and h.Health > 0 then myRoot.CFrame = savedCF end
 		end
-		for part, orig in pairs(savedCollisions) do if part.Parent then part.CanCollide = orig end end
 		if not silent then notify(tr("notifFlingDone", targetPlayer.DisplayName or targetPlayer.Name), 1.8) end
 	end
 	activeFlingCleanup = cleanup
@@ -1040,14 +1072,15 @@ local espCard = section(espPage, "esp")
 keyedLabel(espCard, "espDescription", 24, false)
 local espHighlights, shieldBadges, shieldTrackers = {}, {}, {}
 local rainbowEnabled, rainbowConn = false, nil
+local espFolder = create("Folder", {Name="ARTHUB_ESP_Folder"}, guiParent)
 local shieldGui = create("ScreenGui", {
 	Name="ARTHUB_ShieldESP", ResetOnSpawn=false, IgnoreGuiInset=true,
 	ZIndexBehavior=Enum.ZIndexBehavior.Sibling, DisplayOrder=70
-}, playerGui)
+}, guiParent)
 
 local function isPlayerCharacter(model) return Players:GetPlayerFromCharacter(model) ~= nil end
 local function validESPModel(model)
-	if not model or not model:IsA("Model") or model == player.Character or model:IsDescendantOf(playerGui) then return false end
+	if not model or not model:IsA("Model") or model == player.Character or model:IsDescendantOf(playerGui) or model:IsDescendantOf(guiParent) then return false end
 	if not model:FindFirstChildOfClass("Humanoid") then return false end
 	return isPlayerCharacter(model) and (state.espPlayers == true) or (state.espNPCs == true)
 end
@@ -1110,18 +1143,20 @@ local function updateHighlight(model)
 end
 local function addESP(model)
 	if not state.espEnabled or not validESPModel(model) or espHighlights[model] then return end
-	local h = model:FindFirstChild("ARTHUB_ESP") or Instance.new("Highlight")
-	h.Name, h.Adornee, h.DepthMode, h.Parent = "ARTHUB_ESP", model, Enum.HighlightDepthMode.AlwaysOnTop, model
+	local h = Instance.new("Highlight")
+	h.Name, h.Adornee, h.DepthMode, h.Parent = "ARTHUB_ESP", model, Enum.HighlightDepthMode.AlwaysOnTop, espFolder
 	h.FillColor, h.OutlineColor = state.espColor, state.espOutlineColor
 	h.FillTransparency, h.OutlineTransparency, h.Enabled = state.espFillTransparency, state.espOutlineTransparency, true
 	espHighlights[model] = h
 end
 local function removeESP(model)
 	local h = espHighlights[model]; if h then if h.Parent then h:Destroy() end; espHighlights[model] = nil end
+	shieldTrackers[model] = nil
 	removeShieldBadge(model)
 end
 local function clearESP()
-	for m, h in pairs(espHighlights) do if h.Parent then h:Destroy() end; espHighlights[m] = nil end
+	for m, h in pairs(espHighlights) do if h and h.Parent then h:Destroy() end; espHighlights[m] = nil end
+	table.clear(shieldTrackers)
 	for m in pairs(shieldBadges) do removeShieldBadge(m) end
 end
 local function scanESP()
@@ -1369,7 +1404,7 @@ local function applyCornerRadius(px)
 	px = math.clamp(math.floor(px + 0.5), 0, 50); state.cornerRadius = px; local ratio = px / 12
 	for _, item in ipairs(cornerObjects) do
 		local c = item.corner
-		if c.Parent and not item.locked then
+		if c and c.Parent and not item.locked then
 			c.CornerRadius = UDim.new(0, math.clamp(math.floor(item.base * ratio + 0.5), 0, 50))
 		end
 	end
@@ -1446,7 +1481,9 @@ local refreshConfigList
 local function applyConfig(data, name, showNotif)
 	if type(data) ~= "table" then return end
 	if showNotif then notify(tr("notifLoadingConfig", name or selectedConfig), 1.4) end
+	isApplyingConfig = true
 	for k, entry in pairs(configSchema) do if k ~= "freeCam" and data[k] ~= nil then pcall(entry.set, data[k]) end end
+	isApplyingConfig = false
 	syncPaletteUI(true); refreshESP(); updateTheme(); refreshLanguage(); applyCornerRadius(state.cornerRadius); applyMenuSize(state.menuSize); refreshPinVisual()
 	if refreshConfigList then refreshConfigList() end
 	if showNotif then task.delay(0.3, function() notify(tr("notifConfigLoaded", name or selectedConfig), 2.0) end) end
@@ -1487,7 +1524,7 @@ if autoLoadEnabled and configs[selectedConfig] then
 end
 
 -- === TOPBAR LAUNCHER ===
-local launcherGui = create("ScreenGui", {Name="ARTHUB_TopbarGui", ResetOnSpawn=false, IgnoreGuiInset=true, ZIndexBehavior=Enum.ZIndexBehavior.Sibling, DisplayOrder=120}, playerGui)
+local launcherGui = create("ScreenGui", {Name="ARTHUB_TopbarGui", ResetOnSpawn=false, IgnoreGuiInset=true, ZIndexBehavior=Enum.ZIndexBehavior.Sibling, DisplayOrder=120}, guiParent)
 local launcher = create("TextButton", {
 	Name="ARTHUB_Launcher", AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.fromOffset(210, 28), Size=UDim2.fromOffset(38, 38),
 	BackgroundColor3=colors.panel, BackgroundTransparency=0.14, Text="A", TextColor3=colors.text, Font=Enum.Font.GothamBlack, TextSize=16, Visible=false, AutoButtonColor=false, ZIndex=125
@@ -1508,23 +1545,6 @@ clampLauncherToScreen = function()
 	)
 	launcher.Position = UDim2.fromOffset(launcherPosPx.X, launcherPosPx.Y)
 end
-local function measureTopbarButtonsRightPx()
-	local maxRight = 0
-	pcall(function()
-		for _, obj in ipairs(CoreGui:GetDescendants()) do
-			if (obj:IsA("TextButton") or obj:IsA("ImageButton")) and obj.Visible then
-				local pos, sz = obj.AbsolutePosition, obj.AbsoluteSize
-				if sz.X >= 24 and sz.Y >= 24 and sz.Y <= 60 and pos.Y <= 64 and pos.X >= 80 and pos.X <= 460 then
-					local fullName = obj:GetFullName():lower()
-					if fullName:find("topbar") or fullName:find("unibar") or fullName:find("chat") or fullName:find("chrome") then
-						maxRight = math.max(maxRight, pos.X + sz.X)
-					end
-				end
-			end
-		end
-	end)
-	return maxRight
-end
 local function positionTopbarLauncher()
 	local insetMin, insetMax = Vector2.zero, Vector2.zero
 	pcall(function() insetMin, insetMax = GuiService:GetGuiInset() end)
@@ -1532,7 +1552,7 @@ local function positionTopbarLauncher()
 	local sizePx = math.clamp(barH - 4, 34, 40)
 	launcher.Size = UDim2.fromOffset(sizePx, sizePx)
 	if launcherHasCustomPos then clampLauncherToScreen(); return end
-	local leftEdge = math.max(math.max(insetMin.X + 148, 174), measureTopbarButtonsRightPx() + 10)
+	local leftEdge = math.max(insetMin.X + 148, 174)
 	launcherPosPx = Vector2.new(leftEdge + sizePx * 0.5, insetMin.Y + barH * 0.5)
 	clampLauncherToScreen()
 end
@@ -1576,8 +1596,7 @@ local function setCameraDragLock(locked)
 					function() return Enum.ContextActionResult.Sink end,
 					false,
 					Enum.ContextActionPriority.High.Value + 500,
-					Enum.UserInputType.Touch,
-					Enum.UserInputType.MouseMovement
+					Enum.UserInputType.Touch
 				)
 			end)
 		end
@@ -1597,13 +1616,13 @@ do
 	local menuTouchActive = false
 	main.InputBegan:Connect(function(input)
 		if not main.Visible then return end
-		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement then
+		if input.UserInputType == Enum.UserInputType.Touch then
 			if not menuTouchActive then menuTouchActive = true; setCameraDragLock(true) end
 		end
 	end)
 	local function releaseMenuLock(input)
 		if not menuTouchActive then return end
-		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+		if input.UserInputType == Enum.UserInputType.Touch then
 			menuTouchActive = false; setCameraDragLock(false)
 		end
 	end
@@ -1657,8 +1676,10 @@ end
 local function closeMenuDroplet()
 	if not main.Visible or isClosingMenu then return end
 	isClosingMenu = true; activeSlider = nil; clearCameraDragLockAll(); animToken += 1; local myToken = animToken
+	local closed = false
 	local function finishClose()
-		if animToken ~= myToken then return end
+		if closed or animToken ~= myToken then return end
+		closed = true
 		main.Visible = false; main.BackgroundTransparency = 0; mainScale.Scale = 1; isClosingMenu = false
 		pcall(positionTopbarLauncher); launcher.Visible = true
 		local ls = launcher:FindFirstChildOfClass("UIScale")
