@@ -129,7 +129,8 @@ local translations = {
 		notifServerHop="Searching for another server...",
 		notifServerHopFail="Could not hop server in this environment",
 		appearance="APPEARANCE", theme="Theme", language="Language",
-		cornerRadius="Corner radius",
+		cornerRadius="Corner radius", menuSize="Menu size",
+		sizeVeryCompact="Very compact", sizeCompact="Compact", sizeMedium="Medium", sizeLarge="Large",
 		on="ON", off="OFF", reset="RESET", interface="INTERFACE",
 		espEnabled="Enable ESP", espPlayers="Players", espNPCs="NPCs",
 		espShield="Shield & timer badge",
@@ -177,7 +178,8 @@ local translations = {
 		notifServerHop="Ищем другой сервер...",
 		notifServerHopFail="Не удалось сменить сервер в этом плейсе",
 		appearance="ОФОРМЛЕНИЕ", theme="Тема", language="Язык",
-		cornerRadius="Закругление углов",
+		cornerRadius="Закругление углов", menuSize="Размер меню",
+		sizeVeryCompact="Очень компактный", sizeCompact="Компактный", sizeMedium="Средний", sizeLarge="Большой",
 		on="ВКЛ", off="ВЫКЛ", reset="СБРОС", interface="ИНТЕРФЕЙС",
 		espEnabled="Включить ESP", espPlayers="Игроки", espNPCs="NPC",
 		espShield="Щит и таймер",
@@ -197,8 +199,15 @@ local translations = {
 	}
 }
 
+local menuSizePresets = {
+	VeryCompact = {scale = 0.62, labelKey = "sizeVeryCompact", order = 1},
+	Compact     = {scale = 0.75, labelKey = "sizeCompact",     order = 2},
+	Medium      = {scale = 0.88, labelKey = "sizeMedium",      order = 3},
+	Large       = {scale = 1.00, labelKey = "sizeLarge",       order = 4},
+}
+
 local state = {
-	language="Russian", theme="Electric", cornerRadius=12,
+	language="Russian", theme="Electric", cornerRadius=12, menuSize="Medium",
 	windowPinned=false,
 	speed=16, jump=50, flySpeed=80, flying=false, noclip=false,
 	infJump=false, infJumpMode="Tap", antiAfk=false,
@@ -249,7 +258,7 @@ local gui = create("ScreenGui", {
 	Name="ART HUB", ResetOnSpawn=false, IgnoreGuiInset=true,
 	ZIndexBehavior=Enum.ZIndexBehavior.Sibling, DisplayOrder=80
 }, playerGui)
-local uiScale = create("UIScale", {Scale=0.82}, gui)
+local uiScale = create("UIScale", {Scale=0.88}, gui)
 
 -- === УВЕДОМЛЕНИЯ ===
 local notifHolder = create("Frame", {
@@ -324,17 +333,17 @@ registerTheme(header, function(c) tween(header, 0.2, {BackgroundColor3 = c.panel
 create("TextLabel", {Position=UDim2.fromOffset(22, 0), Size=UDim2.new(0, 220, 1, 0), BackgroundTransparency=1, Text="ART HUB", TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=21, TextXAlignment=Enum.TextXAlignment.Left, ZIndex=27}, header)
 
 local minimize = create("TextButton", {
-	AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, -16, 0.5, 0), Size=UDim2.fromOffset(36, 36),
+	AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, -16, 0.5, 0), Size=UDim2.fromOffset(40, 40),
 	BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text="—", TextColor3=colors.text,
-	Font=Enum.Font.GothamBold, TextSize=18, AutoButtonColor=false, ZIndex=35
+	Font=Enum.Font.GothamBold, TextSize=18, AutoButtonColor=false, Active=true, ZIndex=60
 }, header)
 minimize:SetAttribute("BaseTransparency", 0.1); round(minimize, 10); stroke(minimize, colors.border, 0.55, 1); polishButton(minimize, {pressScale=0.88, hoverAlpha=0.1})
 registerTheme(minimize, function(c) tween(minimize, 0.18, {BackgroundColor3 = c.card}) end)
 
 local pinButton = create("TextButton", {
-	AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, -60, 0.5, 0), Size=UDim2.fromOffset(36, 36),
+	AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, -64, 0.5, 0), Size=UDim2.fromOffset(40, 40),
 	BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text="📌", TextColor3=colors.text,
-	Font=Enum.Font.GothamBold, TextSize=15, AutoButtonColor=false, ZIndex=35
+	Font=Enum.Font.GothamBold, TextSize=15, AutoButtonColor=false, Active=true, ZIndex=60
 }, header)
 pinButton:SetAttribute("BaseTransparency", 0.1); round(pinButton, 10)
 local pinStroke = stroke(pinButton, colors.border, 0.55, 1)
@@ -1202,7 +1211,7 @@ end
 bindToggle(espCard, "espEnabled", {default=false, onChange=refreshESP})
 bindToggle(espCard, "espPlayers", {default=true, onChange=refreshESP})
 bindToggle(espCard, "espNPCs", {default=true, onChange=refreshESP})
-bindToggle(espCard, "espShield", {default=true, onChange=function(e) if not e then for m in pairs(shieldBadges) do removeShieldBadge(m) end end end})
+bindToggle(espCard, "espShield", {default=true, onChange=function(e) if not e then for m in pairs(shieldBadges) do removeShieldBadge(m) end end})
 bindState("espFillTransparency", 0.45, {clampMin=0, clampMax=1, apply=function() for m in pairs(espHighlights) do updateHighlight(m) end end})
 local espFillSlider = makeSlider(espCard, "espFill", function() return math.floor((1 - state.espFillTransparency) * 100) end, function(v) state.espFillTransparency = 1 - v / 100; for m in pairs(espHighlights) do updateHighlight(m) end end, 55, 100)
 configBindings.espFillTransparency = {setUI=function(v) espFillSlider.Set(math.floor((1 - v) * 100)) end}
@@ -1410,6 +1419,21 @@ local languageSection = section(settingsPage, "language")
 local languageButton = create("TextButton", {Size=UDim2.new(1, 0, 0, 38), BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text="Русский", TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=12, AutoButtonColor=false}, languageSection)
 languageButton:SetAttribute("BaseTransparency", 0.1); round(languageButton, 8); polishButton(languageButton, {pressScale=0.97, hoverAlpha=0.1})
 registerTheme(languageButton, function(c) tween(languageButton, 0.18, {BackgroundColor3 = c.card}) end)
+
+local sizeButtons = {}
+local function refreshSizeButtons()
+	for presetKey, btn in pairs(sizeButtons) do
+		local preset = menuSizePresets[presetKey]
+		if preset then
+			btn.Text = tr(preset.labelKey)
+			local selected = state.menuSize == presetKey
+			tween(btn, 0.16, {BackgroundColor3 = selected and colors.accent or colors.card, BackgroundTransparency = selected and 0.08 or 0.16})
+			local s = btn:FindFirstChildOfClass("UIStroke")
+			if s then tween(s, 0.16, {Color = selected and colors.text or colors.border, Transparency = selected and 0.2 or 0.6}) end
+		end
+	end
+end
+
 local function refreshLanguage()
 	for _, item in ipairs(textObjects) do
 		if item.object and item.object.Parent then
@@ -1419,23 +1443,55 @@ local function refreshLanguage()
 	navLabels.Player.Text = tr("player"); navLabels.Visuals.Text = tr("visuals"); navLabels.ESP.Text = tr("esp")
 	navLabels.Server.Text = tr("server"); navLabels.Settings.Text = tr("settings")
 	languageButton.Text = state.language == "Russian" and "Русский" or "English"
-	refreshJumpModeText(); if refreshSpectateList then refreshSpectateList() end
+	refreshJumpModeText(); refreshSizeButtons(); if refreshSpectateList then refreshSpectateList() end
 end
 bindState("language", "Russian", {validate=function(v) return v=="Russian" or v=="English" end, apply=refreshLanguage})
 languageButton.MouseButton1Click:Connect(function() state.language = state.language == "Russian" and "English" or "Russian"; refreshLanguage(); triggerAutoSave() end)
 
 local function applyCornerRadius(px)
-	px = math.clamp(math.floor(px + 0.5), 0, 30); state.cornerRadius = px; local ratio = px / 12
+	px = math.clamp(math.floor(px + 0.5), 0, 50); state.cornerRadius = px; local ratio = px / 12
 	for _, item in ipairs(cornerObjects) do
 		local c = item.corner
 		if c.Parent and not item.locked then
-			c.CornerRadius = UDim.new(0, math.clamp(math.floor(item.base * ratio + 0.5), 0, 30))
+			c.CornerRadius = UDim.new(0, math.clamp(math.floor(item.base * ratio + 0.5), 0, 50))
 		end
 	end
 end
 
+local getViewportPx, applyWindowPosition, clampLauncherToScreen
+local function applyMenuSize(presetKey)
+	if not menuSizePresets[presetKey] then presetKey = "Medium" end
+	state.menuSize = presetKey
+	local preset = menuSizePresets[presetKey]
+	local vp = getViewportPx and getViewportPx() or Vector2.new(1280, 720)
+	local fitRatio = math.min((vp.X - 28) / 820, (vp.Y - 40) / 530, 1)
+	local targetScale = math.clamp(preset.scale * math.max(fitRatio, 0.45), 0.4, 1.05)
+	uiScale.Scale = targetScale
+	refreshSizeButtons()
+	if applyWindowPosition then applyWindowPosition() end
+end
+
 local scaleSection = section(settingsPage, "interface")
-bindSlider(scaleSection, "cornerRadius", {default=12, min=0, max=30, onChange=applyCornerRadius})
+bindSlider(scaleSection, "cornerRadius", {default=12, min=0, max=50, onChange=applyCornerRadius})
+
+keyedLabel(scaleSection, "menuSize", 20, true).TextColor3 = colors.muted
+local sizeGrid = create("Frame", {Size=UDim2.new(1, 0, 0, 0), AutomaticSize=Enum.AutomaticSize.Y, BackgroundTransparency=1}, scaleSection)
+create("UIGridLayout", {CellSize=UDim2.new(0.5, -4, 0, 38), CellPadding=UDim2.fromOffset(8, 8), SortOrder=Enum.SortOrder.LayoutOrder}, sizeGrid)
+
+for presetKey, preset in pairs(menuSizePresets) do
+	local btn = create("TextButton", {
+		Name=presetKey, LayoutOrder=preset.order, BackgroundColor3=colors.card, BackgroundTransparency=0.16,
+		Text=tr(preset.labelKey), TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=11, AutoButtonColor=false
+	}, sizeGrid)
+	btn:SetAttribute("BaseTransparency", 0.16); round(btn, 8); stroke(btn, colors.border, 0.6, 1)
+	polishButton(btn, {pressScale=0.96, hoverAlpha=0.08})
+	sizeButtons[presetKey] = btn
+	btn.MouseButton1Click:Connect(function()
+		applyMenuSize(presetKey)
+		triggerAutoSave()
+	end)
+end
+bindState("menuSize", "Medium", {validate=function(v) return menuSizePresets[v] ~= nil end, apply=applyMenuSize})
 
 -- === CONFIGS ===
 local function captureConfig()
@@ -1481,7 +1537,7 @@ local function applyConfig(data, name, showNotif)
 	if type(data) ~= "table" then return end
 	if showNotif then notify(tr("notifLoadingConfig", name or selectedConfig), 1.4) end
 	for k, entry in pairs(configSchema) do if k ~= "freeCam" and data[k] ~= nil then pcall(entry.set, data[k]) end end
-	syncPaletteUI(true); refreshESP(); updateTheme(); refreshLanguage(); applyCornerRadius(state.cornerRadius); refreshPinVisual()
+	syncPaletteUI(true); refreshESP(); updateTheme(); refreshLanguage(); applyCornerRadius(state.cornerRadius); applyMenuSize(state.menuSize); refreshPinVisual()
 	if refreshConfigList then refreshConfigList() end
 	if showNotif then task.delay(0.3, function() notify(tr("notifConfigLoaded", name or selectedConfig), 2.0) end) end
 end
@@ -1521,19 +1577,19 @@ if autoLoadEnabled and configs[selectedConfig] then
 end
 
 -- === TOPBAR LAUNCHER ===
-local launcherGui = create("ScreenGui", {Name="ARTHUB_TopbarGui", ResetOnSpawn=false, IgnoreGuiInset=true, ZIndexBehavior=Enum.ZIndexBehavior.Sibling, DisplayOrder=120}, playerGui)
+local launcherGui = create("ScreenGui", {Name="ARTHUB_TopbarGui", ResetOnSpawn=false, IgnoreGuiInset=true, ZIndexBehavior=Enum.ZIndexBehavior.Sibling, DisplayOrder=140}, playerGui)
 local launcher = create("TextButton", {
-	Name="ARTHUB_Launcher", AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.fromOffset(210, 28), Size=UDim2.fromOffset(38, 38),
-	BackgroundColor3=colors.panel, BackgroundTransparency=0.14, Text="A", TextColor3=colors.text, Font=Enum.Font.GothamBlack, TextSize=16, Visible=false, AutoButtonColor=false, ZIndex=125
+	Name="ARTHUB_Launcher", AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.fromOffset(210, 28), Size=UDim2.fromOffset(40, 40),
+	BackgroundColor3=colors.panel, BackgroundTransparency=0.1, Text="A", TextColor3=colors.text, Font=Enum.Font.GothamBlack, TextSize=16, Visible=false, AutoButtonColor=false, Active=true, ZIndex=145
 }, launcherGui)
-launcher:SetAttribute("BaseTransparency", 0.14); round(launcher, 999, true); polishButton(launcher, {pressScale=0.9, hoverAlpha=0.06})
+launcher:SetAttribute("BaseTransparency", 0.1); round(launcher, 999, true); polishButton(launcher, {pressScale=0.9, hoverAlpha=0.06})
 local launcherStroke = stroke(launcher, colors.border, 0.35, 1.3)
 registerTheme(launcher, function(c) tween(launcher, 0.18, {BackgroundColor3 = c.panel}); tween(launcherStroke, 0.18, {Color = c.border}) end)
 
 local launcherMovable, launcherHasCustomPos, launcherPosPx = true, false, Vector2.new(210, 28)
-local function getViewportPx() local cam = workspace.CurrentCamera; return cam and cam.ViewportSize or Vector2.new(1280, 720) end
+getViewportPx = function() local cam = workspace.CurrentCamera; return cam and cam.ViewportSize or Vector2.new(1280, 720) end
 
-local function clampLauncherToScreen()
+clampLauncherToScreen = function()
 	local vp = getViewportPx()
 	local radius = math.max(launcher.AbsoluteSize.X * 0.5, 20)
 	local pad = 6
@@ -1566,7 +1622,7 @@ local function positionTopbarLauncher()
 	local insetMin, insetMax = Vector2.zero, Vector2.zero
 	pcall(function() insetMin, insetMax = GuiService:GetGuiInset() end)
 	local barH = math.max(insetMax.Y - insetMin.Y, 36)
-	local sizePx = math.clamp(barH - 4, 34, 40)
+	local sizePx = math.clamp(barH - 4, 36, 44)
 	launcher.Size = UDim2.fromOffset(sizePx, sizePx)
 	if launcherHasCustomPos then clampLauncherToScreen(); return end
 	local leftEdge = math.max(math.max(insetMin.X + 148, 174), measureTopbarButtonsRightPx() + 10)
@@ -1574,9 +1630,8 @@ local function positionTopbarLauncher()
 	clampLauncherToScreen()
 end
 
--- === DRAG (БЕЗ ПОВОРОТА КАМЕРЫ) & БЫСТРАЯ «КАПЕЛЬНАЯ» АНИМАЦИЯ ===
+-- === DRAG (БЕЗ ПОВОРОТА КАМЕРЫ) & НАДЁЖНОЕ СВОРАЧИВАНИЕ ===
 local animToken = 0
-local isClosingMenu = false
 local hasCustomWindowPos = false
 local windowCenterPx = nil
 
@@ -1599,7 +1654,7 @@ local function clampWindowCenter(px)
 	)
 end
 
-local function applyWindowPosition()
+applyWindowPosition = function()
 	local center = hasCustomWindowPos and windowCenterPx or getDefaultWindowCenter()
 	center = clampWindowCenter(center)
 	if hasCustomWindowPos then windowCenterPx = center end
@@ -1637,12 +1692,12 @@ local function clearCameraDragLockAll()
 	pcall(function() ContextActionService:UnbindAction("ARTHUB_LockCameraDrag") end)
 end
 
--- Блокируем поворот камеры при любом взаимодействии внутри меню
+-- Блокируем поворот камеры при взаимодействии внутри меню (не перехватывая клики по кнопкам)
 do
 	local menuTouchActive = false
 	main.InputBegan:Connect(function(input)
 		if not main.Visible then return end
-		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement then
+		if input.UserInputType == Enum.UserInputType.Touch then
 			if not menuTouchActive then
 				menuTouchActive = true
 				setCameraDragLock(true)
@@ -1699,51 +1754,31 @@ do
 end
 
 local function openMenuDroplet()
-	isClosingMenu = false
 	animToken += 1
-	local myToken = animToken
-	launcher.Visible = false
 	activeSlider = nil
+	launcher.Visible = false
 	applyWindowPosition()
-	mainScale.Scale = 0.84
-	main.BackgroundTransparency = 0.85
+	mainScale.Scale = 0.88
+	main.BackgroundTransparency = 0.7
 	main.Visible = true
-	TweenService:Create(mainScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
-	local t = TweenService:Create(main, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 0})
-	t:Play()
-	t.Completed:Connect(function()
-		if animToken == myToken then mainScale.Scale = 1; main.BackgroundTransparency = 0 end
-	end)
+	TweenService:Create(mainScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+	TweenService:Create(main, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 0}):Play()
 end
 
 local function closeMenuDroplet()
-	if not main.Visible or isClosingMenu then return end
-	isClosingMenu = true
+	animToken += 1
 	activeSlider = nil
 	clearCameraDragLockAll()
-	animToken += 1
-	local myToken = animToken
-
-	local function finishClose()
-		if animToken ~= myToken then return end
-		main.Visible = false
-		main.BackgroundTransparency = 0
-		mainScale.Scale = 1
-		isClosingMenu = false
-		positionTopbarLauncher()
-		launcher.Visible = true
-		local ls = launcher:FindFirstChildOfClass("UIScale")
-		if ls then
-			ls.Scale = 0.72
-			TweenService:Create(ls, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
-		end
+	main.Visible = false
+	main.BackgroundTransparency = 0
+	mainScale.Scale = 1
+	positionTopbarLauncher()
+	launcher.Visible = true
+	local ls = launcher:FindFirstChildOfClass("UIScale")
+	if ls then
+		ls.Scale = 0.75
+		TweenService:Create(ls, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
 	end
-
-	TweenService:Create(mainScale, TweenInfo.new(0.14, Enum.EasingStyle.Expo, Enum.EasingDirection.In), {Scale = 0.86}):Play()
-	local t = TweenService:Create(main, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {BackgroundTransparency = 1})
-	t:Play()
-	t.Completed:Connect(finishClose)
-	task.delay(0.25, finishClose)
 end
 
 do
@@ -1786,8 +1821,21 @@ do
 	end)
 end
 
-minimize.MouseButton1Click:Connect(closeMenuDroplet)
-minimize.Activated:Connect(closeMenuDroplet)
+-- Гарантированное сворачивание по кнопке — на любых устройствах
+local lastMinimizeClick = 0
+local function handleMinimize()
+	local now = os.clock()
+	if now - lastMinimizeClick < 0.08 then return end
+	lastMinimizeClick = now
+	closeMenuDroplet()
+end
+minimize.MouseButton1Click:Connect(handleMinimize)
+minimize.Activated:Connect(handleMinimize)
+minimize.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+		handleMinimize()
+	end
+end)
 
 player.CharacterAdded:Connect(function(char)
 	stopActiveFling(true); stopFlight(); stopNoClip(); stopInfJump(); stopFreeCam()
@@ -1803,17 +1851,15 @@ end)
 gui.Destroying:Connect(clearCameraDragLockAll)
 
 local function fitViewport()
-	local vp = getViewportPx()
-	uiScale.Scale = math.clamp(math.min((vp.X - 28) / 820, (vp.Y - 40) / 530), 0.4, UserInputService.TouchEnabled and 0.85 or 1)
-	applyWindowPosition()
+	applyMenuSize(state.menuSize)
 	clampLauncherToScreen()
 end
 
 switchPage("Player")
-updateTheme(); refreshLanguage(); syncPaletteUI(true); applyCornerRadius(state.cornerRadius); applyFOV(state.fov); fitViewport()
+updateTheme(); refreshLanguage(); syncPaletteUI(true); applyCornerRadius(state.cornerRadius); applyMenuSize(state.menuSize); applyFOV(state.fov); fitViewport()
 refreshSpectateList()
-mainScale.Scale = 0.86; main.BackgroundTransparency = 0.85
-TweenService:Create(mainScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+mainScale.Scale = 0.88; main.BackgroundTransparency = 0.7
+TweenService:Create(mainScale, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
 TweenService:Create(main, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 0}):Play()
 if workspace.CurrentCamera then workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitViewport) end
 pcall(function() GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(positionTopbarLauncher) end)
