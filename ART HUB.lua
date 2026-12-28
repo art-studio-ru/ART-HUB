@@ -129,7 +129,7 @@ local translations = {
 		notifServerHop="Searching for another server...",
 		notifServerHopFail="Could not hop server in this environment",
 		appearance="APPEARANCE", theme="Theme", language="Language",
-		cornerRadius="Corner radius",
+		cornerRadius="Corner radius", menuScale="Menu scale (%)",
 		on="ON", off="OFF", reset="RESET", interface="INTERFACE",
 		espEnabled="Enable ESP", espPlayers="Players", espNPCs="NPCs",
 		espShield="Shield & timer badge",
@@ -177,7 +177,7 @@ local translations = {
 		notifServerHop="Ищем другой сервер...",
 		notifServerHopFail="Не удалось сменить сервер в этом плейсе",
 		appearance="ОФОРМЛЕНИЕ", theme="Тема", language="Язык",
-		cornerRadius="Закругление углов",
+		cornerRadius="Закругление углов", menuScale="Размер меню (%)",
 		on="ВКЛ", off="ВЫКЛ", reset="СБРОС", interface="ИНТЕРФЕЙС",
 		espEnabled="Включить ESP", espPlayers="Игроки", espNPCs="NPC",
 		espShield="Щит и таймер",
@@ -199,6 +199,7 @@ local translations = {
 
 local state = {
 	language="Russian", theme="Electric", cornerRadius=12,
+	menuScale=UserInputService.TouchEnabled and 82 or 100,
 	windowPinned=false,
 	speed=16, jump=50, flySpeed=80, flying=false, noclip=false,
 	infJump=false, infJumpMode="Tap", antiAfk=false,
@@ -249,7 +250,7 @@ local gui = create("ScreenGui", {
 	Name="ART HUB", ResetOnSpawn=false, IgnoreGuiInset=true,
 	ZIndexBehavior=Enum.ZIndexBehavior.Sibling, DisplayOrder=80
 }, playerGui)
-local uiScale = create("UIScale", {Scale=0.82}, gui)
+local uiScale = create("UIScale", {Scale=state.menuScale / 100}, gui)
 
 -- === УВЕДОМЛЕНИЯ ===
 local notifHolder = create("Frame", {
@@ -326,15 +327,15 @@ create("TextLabel", {Position=UDim2.fromOffset(22, 0), Size=UDim2.new(0, 220, 1,
 local minimize = create("TextButton", {
 	AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, -16, 0.5, 0), Size=UDim2.fromOffset(36, 36),
 	BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text="—", TextColor3=colors.text,
-	Font=Enum.Font.GothamBold, TextSize=18, AutoButtonColor=false, ZIndex=28
+	Font=Enum.Font.GothamBold, TextSize=18, AutoButtonColor=false, ZIndex=35
 }, header)
-minimize:SetAttribute("BaseTransparency", 0.1); round(minimize, 10); stroke(minimize, colors.border, 0.55, 1); polishButton(minimize, {pressScale=0.88, hoverAlpha=0.1})
+minimize:SetAttribute("BaseTransparency", 0.1); round(minimize, 10); stroke(minimize, colors.border, 0.55, 1)
 registerTheme(minimize, function(c) tween(minimize, 0.18, {BackgroundColor3 = c.card}) end)
 
 local pinButton = create("TextButton", {
 	AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, -60, 0.5, 0), Size=UDim2.fromOffset(36, 36),
 	BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text="📌", TextColor3=colors.text,
-	Font=Enum.Font.GothamBold, TextSize=15, AutoButtonColor=false, ZIndex=28
+	Font=Enum.Font.GothamBold, TextSize=15, AutoButtonColor=false, ZIndex=35
 }, header)
 pinButton:SetAttribute("BaseTransparency", 0.1); round(pinButton, 10)
 local pinStroke = stroke(pinButton, colors.border, 0.55, 1)
@@ -655,11 +656,12 @@ local noclipConnection, oldCollision = nil, {}
 local function stopNoClip()
 	if noclipConnection then noclipConnection:Disconnect(); noclipConnection = nil end
 	for part, orig in pairs(oldCollision) do if part.Parent then part.CanCollide = orig end end
-	table.clear(oldCollision); state.noclip = false
+	table.clear(oldCollision)
 end
 local function startNoClip()
-	stopNoClip(); state.noclip = true
+	stopNoClip()
 	noclipConnection = RunService.Stepped:Connect(function()
+		if not state.noclip then return end
 		local char = player.Character; if not char then return end
 		for _, part in ipairs(char:GetDescendants()) do
 			if part:IsA("BasePart") then
@@ -669,7 +671,9 @@ local function startNoClip()
 		end
 	end)
 end
-local noclipToggle = makeToggle(abilities, "noclip", function(enabled) if enabled then startNoClip() else stopNoClip() end end)
+local noclipToggle = bindToggle(abilities, "noclip", {default=false, onChange=function(enabled)
+	if enabled then startNoClip() else stopNoClip() end
+end})
 
 local infJumpConn, infJumpHoldConn, lastJumpTime, jumpHeld = nil, nil, 0, false
 local function stopInfJump()
@@ -757,12 +761,15 @@ local function startFreeCam()
 	freeCamYaw = math.atan2(-look.X, -look.Z); freeCamPitch = math.asin(math.clamp(look.Y, -0.92, 0.92))
 	cam.CameraType = Enum.CameraType.Scriptable
 
+	-- Игнорируем левый джойстик и резкие броски касания, чтобы камера не «утягивалась»
 	freeCamTouchConn = UserInputService.TouchMoved:Connect(function(touch, gameProcessed)
 		if not state.freeCam then return end
 		local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-		if gameProcessed and (touch.Position.X < vp.X * 0.42 and touch.Position.Y > vp.Y * 0.45) then return end
+		if gameProcessed or (touch.Position.X < vp.X * 0.42 and touch.Position.Y > vp.Y * 0.45) then return end
 		local d = touch.Delta
-		freeCamYaw -= d.X * 0.0055; freeCamPitch = math.clamp(freeCamPitch - d.Y * 0.0055, -1.35, 1.35)
+		if d.Magnitude > 55 then return end
+		freeCamYaw -= d.X * 0.0045
+		freeCamPitch = math.clamp(freeCamPitch - d.Y * 0.0045, -1.25, 1.25)
 	end)
 
 	local lastMousePos, hasMouseBaseline = UserInputService:GetMouseLocation(), false
@@ -774,12 +781,12 @@ local function startFreeCam()
 			local delta = UserInputService:GetMouseDelta()
 			local locked = UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter or UserInputService.MouseBehavior == Enum.MouseBehavior.LockCurrentPosition
 			if locked or UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
-				freeCamYaw -= delta.X * 0.004; freeCamPitch = math.clamp(freeCamPitch - delta.Y * 0.004, -1.35, 1.35); hasMouseBaseline = false
+				freeCamYaw -= delta.X * 0.004; freeCamPitch = math.clamp(freeCamPitch - delta.Y * 0.004, -1.25, 1.25); hasMouseBaseline = false
 			else
 				local mousePos = UserInputService:GetMouseLocation()
 				if hasMouseBaseline and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
 					local d = mousePos - lastMousePos
-					freeCamYaw -= d.X * 0.0045; freeCamPitch = math.clamp(freeCamPitch - d.Y * 0.0045, -1.35, 1.35)
+					freeCamYaw -= d.X * 0.0045; freeCamPitch = math.clamp(freeCamPitch - d.Y * 0.0045, -1.25, 1.25)
 				end
 				lastMousePos = mousePos; hasMouseBaseline = true
 			end
@@ -1202,7 +1209,7 @@ end
 bindToggle(espCard, "espEnabled", {default=false, onChange=refreshESP})
 bindToggle(espCard, "espPlayers", {default=true, onChange=refreshESP})
 bindToggle(espCard, "espNPCs", {default=true, onChange=refreshESP})
-bindToggle(espCard, "espShield", {default=true, onChange=function(e) if not e then for m in pairs(shieldBadges) do removeShieldBadge(m) end end end})
+bindToggle(espCard, "espShield", {default=true, onChange=function(e) if not e then for m in pairs(shieldBadges) do removeShieldBadge(m) end end})
 bindState("espFillTransparency", 0.45, {clampMin=0, clampMax=1, apply=function() for m in pairs(espHighlights) do updateHighlight(m) end end})
 local espFillSlider = makeSlider(espCard, "espFill", function() return math.floor((1 - state.espFillTransparency) * 100) end, function(v) state.espFillTransparency = 1 - v / 100; for m in pairs(espHighlights) do updateHighlight(m) end end, 55, 100)
 configBindings.espFillTransparency = {setUI=function(v) espFillSlider.Set(math.floor((1 - v) * 100)) end}
@@ -1434,8 +1441,17 @@ local function applyCornerRadius(px)
 	end
 end
 
+local applyWindowPosition = function() end
+local function applyMenuScale(pct)
+	pct = math.clamp(math.floor(pct + 0.5), 50, 150)
+	state.menuScale = pct
+	uiScale.Scale = pct / 100
+	applyWindowPosition()
+end
+
 local scaleSection = section(settingsPage, "interface")
 bindSlider(scaleSection, "cornerRadius", {default=12, min=0, max=30, onChange=applyCornerRadius})
+bindSlider(scaleSection, "menuScale", {default=UserInputService.TouchEnabled and 82 or 100, min=50, max=150, onChange=applyMenuScale})
 
 -- === CONFIGS ===
 local function captureConfig()
@@ -1481,7 +1497,7 @@ local function applyConfig(data, name, showNotif)
 	if type(data) ~= "table" then return end
 	if showNotif then notify(tr("notifLoadingConfig", name or selectedConfig), 1.4) end
 	for k, entry in pairs(configSchema) do if k ~= "freeCam" and data[k] ~= nil then pcall(entry.set, data[k]) end end
-	syncPaletteUI(true); refreshESP(); updateTheme(); refreshLanguage(); applyCornerRadius(state.cornerRadius); refreshPinVisual()
+	syncPaletteUI(true); refreshESP(); updateTheme(); refreshLanguage(); applyCornerRadius(state.cornerRadius); applyMenuScale(state.menuScale); refreshPinVisual()
 	if refreshConfigList then refreshConfigList() end
 	if showNotif then task.delay(0.3, function() notify(tr("notifConfigLoaded", name or selectedConfig), 2.0) end) end
 end
@@ -1574,7 +1590,7 @@ local function positionTopbarLauncher()
 	clampLauncherToScreen()
 end
 
--- === DRAG (БЕЗ ПОВОРОТА КАМЕРЫ) & БЫСТРАЯ «КАПЕЛЬНАЯ» АНИМАЦИЯ ===
+-- === DRAG (БЕЗ ПОВОРОТА КАМЕРЫ) & НАДЁЖНОЕ СВОРАЧИВАНИЕ ===
 local animToken = 0
 local hasCustomWindowPos = false
 local windowCenterPx = nil
@@ -1598,7 +1614,7 @@ local function clampWindowCenter(px)
 	)
 end
 
-local function applyWindowPosition()
+applyWindowPosition = function()
 	local center = hasCustomWindowPos and windowCenterPx or getDefaultWindowCenter()
 	center = clampWindowCenter(center)
 	if hasCustomWindowPos then windowCenterPx = center end
@@ -1667,7 +1683,7 @@ local function openMenuDroplet()
 	local myToken = animToken
 	launcher.Visible = false
 	applyWindowPosition()
-	mainScale.Scale = 0.84
+	mainScale.Scale = 0.85
 	main.BackgroundTransparency = 0.85
 	main.Visible = true
 	TweenService:Create(mainScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
@@ -1697,6 +1713,8 @@ local function closeMenuDroplet()
 		if ls then ls.Scale = 0.72; TweenService:Create(ls, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play() end
 	end)
 end
+
+minimize.MouseButton1Click:Connect(closeMenuDroplet)
 
 do
 	local activeInput, pressOrigin, dragOriginPx = nil, Vector2.zero, Vector2.zero
@@ -1738,11 +1756,11 @@ do
 	end)
 end
 
-minimize.MouseButton1Click:Connect(closeMenuDroplet)
-
 player.CharacterAdded:Connect(function(char)
 	stopActiveFling(true); stopFlight(); stopNoClip(); stopInfJump(); stopFreeCam()
-	flyToggle.Set(false); noclipToggle.Set(false); infJumpToggle.Set(false); freeCamToggle.Set(false)
+	flyToggle.Set(false); freeCamToggle.Set(false)
+	if state.noclip then startNoClip() end
+	if state.infJump then startInfJump() end
 	task.defer(function()
 		local h = char:WaitForChild("Humanoid", 10)
 		if h then h.WalkSpeed = state.speed; h.UseJumpPower = true; h.JumpPower = state.jump end
@@ -1753,7 +1771,8 @@ end)
 
 local function fitViewport()
 	local vp = getViewportPx()
-	uiScale.Scale = math.clamp(math.min((vp.X - 28) / 820, (vp.Y - 40) / 530), 0.4, UserInputService.TouchEnabled and 0.85 or 1)
+	local baseRatio = math.clamp(math.min((vp.X - 28) / 820, (vp.Y - 40) / 530), 0.4, 1)
+	uiScale.Scale = math.clamp((state.menuScale / 100) * baseRatio, 0.35, 1.5)
 	applyWindowPosition()
 	clampLauncherToScreen()
 end
