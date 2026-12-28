@@ -1,7 +1,7 @@
 --[[
-	ART HUB — Delta-compatible build v4 (final)
-	Фиксы: CornerManager, плавающий лаунчер с булавкой (без дёрганья),
-	touch-прокрутка с инерцией, относительные размеры меню, +15 багов.
+	ART HUB — Delta-compatible build v5 (final, scroll fixed)
+	Фиксы: встроенный скролл через AutomaticCanvasSize + Active=false на не-интерактивных
+	элементах, CornerManager, лаунчер с булавкой в контейнере, относительные размеры меню.
 	Заканчивается на: print("ART HUB loaded successfully")
 ]]
 
@@ -70,20 +70,10 @@ local function create(class, props, parent)
 	return obj
 end
 
--- ============================================================
--- CORNER MANAGER — централизованное управление UICorner
--- ============================================================
-local CornerManager = {
-	entries = {},
-	scaleFactor = 1,
-	pendingRecalc = false,
-}
-
+local CornerManager = { entries = {}, scaleFactor = 1 }
 local function _computeEffective(entry)
 	local minSide = entry.lastMinSide or 0
-	if not entry.obj or not entry.obj.Parent then
-		return entry.base * CornerManager.scaleFactor
-	end
+	if not entry.obj or not entry.obj.Parent then return entry.base * CornerManager.scaleFactor end
 	local size = entry.obj.AbsoluteSize
 	local s = math.min(size.X, size.Y)
 	if s > 0 then entry.lastMinSide = s; minSide = s end
@@ -95,20 +85,16 @@ local function _computeEffective(entry)
 	if minSide > 0 then target = math.min(target, minSide * 0.5) end
 	return target
 end
-
 local function _applyEntry(entry)
 	if not entry.obj or not entry.obj.Parent or not entry.corner then return end
 	local eff = _computeEffective(entry)
 	local clamped = math.clamp(math.floor(eff + 0.5), 0, 50)
 	entry.corner.CornerRadius = UDim.new(0, clamped)
 end
-
 local function round(obj, radius, locked)
 	local r = radius or 12
 	local c = create("UICorner", {CornerRadius = UDim.new(0, r)}, obj)
-	local entry = {
-		corner = c, base = r, locked = locked == true, obj = obj, lastMinSide = 0
-	}
+	local entry = { corner = c, base = r, locked = locked == true, obj = obj, lastMinSide = 0 }
 	CornerManager.entries[obj] = entry
 	trackConn(obj:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		local size = obj.AbsoluteSize
@@ -119,13 +105,10 @@ local function round(obj, radius, locked)
 	task.defer(function() _applyEntry(entry) end)
 	return c
 end
-
 local function applyCornerRadiusGlobal(px)
 	px = math.clamp(math.floor(px + 0.5), 0, 50)
 	CornerManager.scaleFactor = px / 12
-	for _, entry in pairs(CornerManager.entries) do
-		_applyEntry(entry)
-	end
+	for _, entry in pairs(CornerManager.entries) do _applyEntry(entry) end
 end
 
 local function stroke(obj, color, transparency, thickness)
@@ -306,7 +289,7 @@ local function computeMaxScale()
 	return math.min(availW / MENU_W, availH / MENU_H)
 end
 
-local notifHolder = create("Frame", {Name="Notifications", AnchorPoint=Vector2.new(1, 0), Position=UDim2.new(1, -18, 0, 68), Size=UDim2.new(0, 320, 0, 260), BackgroundTransparency=1, ZIndex=120}, gui)
+local notifHolder = create("Frame", {Name="Notifications", AnchorPoint=Vector2.new(1, 0), Position=UDim2.new(1, -18, 0, 68), Size=UDim2.new(0, 320, 0, 260), BackgroundTransparency=1, ZIndex=120, Active=false}, gui)
 create("UIListLayout", {Padding=UDim.new(0, 8), VerticalAlignment=Enum.VerticalAlignment.Top, HorizontalAlignment=Enum.HorizontalAlignment.Right, SortOrder=Enum.SortOrder.LayoutOrder}, notifHolder)
 
 local notifOrder = 0
@@ -314,14 +297,14 @@ local function notify(title, duration)
 	if isDestroyed then return end
 	duration = duration or 2.2
 	notifOrder += 1
-	local w = create("Frame", {Size=UDim2.new(1, 0, 0, 44), BackgroundTransparency=1, LayoutOrder=notifOrder, ZIndex=120}, notifHolder)
-	local card = create("Frame", {AnchorPoint=Vector2.new(1, 0), Position=UDim2.new(1, 36, 0, 0), Size=UDim2.new(1, 0, 1, 0), BackgroundColor3=colors.panel, BackgroundTransparency=1, BorderSizePixel=0, ClipsDescendants=true, ZIndex=121}, w)
+	local w = create("Frame", {Size=UDim2.new(1, 0, 0, 44), BackgroundTransparency=1, LayoutOrder=notifOrder, ZIndex=120, Active=false}, notifHolder)
+	local card = create("Frame", {AnchorPoint=Vector2.new(1, 0), Position=UDim2.new(1, 36, 0, 0), Size=UDim2.new(1, 0, 1, 0), BackgroundColor3=colors.panel, BackgroundTransparency=1, BorderSizePixel=0, ClipsDescendants=true, ZIndex=121, Active=false}, w)
 	round(card, 10)
 	local s = stroke(card, colors.border, 1, 1)
-	local line = create("Frame", {Size=UDim2.new(0, 3, 1, 0), BackgroundColor3=colors.accent, BorderSizePixel=0, ZIndex=122}, card)
-	local lbl = create("TextLabel", {Position=UDim2.fromOffset(14, 0), Size=UDim2.new(1, -24, 1, 0), BackgroundTransparency=1, Text=tostring(title), TextColor3=colors.text, TextTransparency=1, Font=Enum.Font.GothamMedium, TextSize=12, TextXAlignment=Enum.TextXAlignment.Left, TextTruncate=Enum.TextTruncate.AtEnd, ZIndex=122}, card)
-	local pbg = create("Frame", {AnchorPoint=Vector2.new(0, 1), Position=UDim2.new(0, 0, 1, 0), Size=UDim2.new(1, 0, 0, 2), BackgroundColor3=colors.card, BackgroundTransparency=0.5, BorderSizePixel=0, ZIndex=122}, card)
-	local pfill = create("Frame", {Size=UDim2.new(1, 0, 1, 0), BackgroundColor3=colors.accent, BorderSizePixel=0, ZIndex=123}, pbg)
+	local line = create("Frame", {Size=UDim2.new(0, 3, 1, 0), BackgroundColor3=colors.accent, BorderSizePixel=0, ZIndex=122, Active=false}, card)
+	local lbl = create("TextLabel", {Position=UDim2.fromOffset(14, 0), Size=UDim2.new(1, -24, 1, 0), BackgroundTransparency=1, Text=tostring(title), TextColor3=colors.text, TextTransparency=1, Font=Enum.Font.GothamMedium, TextSize=12, TextXAlignment=Enum.TextXAlignment.Left, TextTruncate=Enum.TextTruncate.AtEnd, ZIndex=122, Active=false}, card)
+	local pbg = create("Frame", {AnchorPoint=Vector2.new(0, 1), Position=UDim2.new(0, 0, 1, 0), Size=UDim2.new(1, 0, 0, 2), BackgroundColor3=colors.card, BackgroundTransparency=0.5, BorderSizePixel=0, ZIndex=122, Active=false}, card)
+	local pfill = create("Frame", {Size=UDim2.new(1, 0, 1, 0), BackgroundColor3=colors.accent, BorderSizePixel=0, ZIndex=123, Active=false}, pbg)
 	registerTheme(card, function(c) tween(card, 0.18, {BackgroundColor3 = c.panel}); tween(s, 0.18, {Color = c.border}); line.BackgroundColor3 = c.accent; pbg.BackgroundColor3 = c.card; pfill.BackgroundColor3 = c.accent end)
 	tween(card, 0.22, {Position=UDim2.new(1, 0, 0, 0), BackgroundTransparency=0.04}, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 	tween(s, 0.22, {Transparency=0.45}); tween(lbl, 0.18, {TextTransparency=0}); tween(pfill, duration, {Size=UDim2.new(0, 0, 1, 0)}, Enum.EasingStyle.Linear)
@@ -335,7 +318,7 @@ local function notify(title, duration)
 	end)
 end
 
-local main = create("Frame", {Name="Main", AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(0.5, 0, 0.5, 0), Size=UDim2.fromOffset(MENU_W, MENU_H), BackgroundColor3=colors.bg, BorderSizePixel=0, Active=true, ZIndex=10}, gui)
+local main = create("Frame", {Name="Main", AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(0.5, 0, 0.5, 0), Size=UDim2.fromOffset(MENU_W, MENU_H), BackgroundColor3=colors.bg, BorderSizePixel=0, Active=false, ZIndex=10}, gui)
 round(main, 16)
 local mainScale = create("UIScale", {Scale=1}, main)
 local mainStroke = stroke(main, colors.border, 0.45, 1.2)
@@ -344,19 +327,19 @@ registerTheme(main, function(c) tween(main, 0.2, {BackgroundColor3 = c.bg}); twe
 local header = create("Frame", {Name="Header", Size=UDim2.new(1, 0, 0, 60), BackgroundColor3=colors.panel, BorderSizePixel=0, Active=true, ZIndex=25}, main)
 round(header, 16)
 registerTheme(header, function(c) tween(header, 0.2, {BackgroundColor3 = c.panel}) end)
-create("TextLabel", {Position=UDim2.fromOffset(22, 0), Size=UDim2.new(0, 220, 1, 0), BackgroundTransparency=1, Text="ART HUB", TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=21, TextXAlignment=Enum.TextXAlignment.Left, ZIndex=27}, header)
+create("TextLabel", {Position=UDim2.fromOffset(22, 0), Size=UDim2.new(0, 220, 1, 0), BackgroundTransparency=1, Text="ART HUB", TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=21, TextXAlignment=Enum.TextXAlignment.Left, ZIndex=27, Active=false}, header)
 
 local closeBtn = create("TextButton", {AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, -16, 0.5, 0), Size=UDim2.fromOffset(36, 36), BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text="", AutoButtonColor=false, ZIndex=45}, header)
 closeBtn:SetAttribute("BaseTransparency", 0.1); round(closeBtn, 10); stroke(closeBtn, colors.border, 0.55, 1); polishButton(closeBtn, {pressScale=0.88, hoverAlpha=0.1})
 registerTheme(closeBtn, function(c) tween(closeBtn, 0.18, {BackgroundColor3 = c.card}) end)
 local closeColor = Color3.fromRGB(255, 110, 120)
-local closeBarA = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.fromScale(0.5, 0.5), Size=UDim2.fromOffset(16, 2.5), Rotation=45, BackgroundColor3=closeColor, BorderSizePixel=0, ZIndex=46}, closeBtn); round(closeBarA, 2, true)
-local closeBarB = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.fromScale(0.5, 0.5), Size=UDim2.fromOffset(16, 2.5), Rotation=-45, BackgroundColor3=closeColor, BorderSizePixel=0, ZIndex=46}, closeBtn); round(closeBarB, 2, true)
+local closeBarA = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.fromScale(0.5, 0.5), Size=UDim2.fromOffset(16, 2.5), Rotation=45, BackgroundColor3=closeColor, BorderSizePixel=0, ZIndex=46, Active=false}, closeBtn); round(closeBarA, 2, true)
+local closeBarB = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.fromScale(0.5, 0.5), Size=UDim2.fromOffset(16, 2.5), Rotation=-45, BackgroundColor3=closeColor, BorderSizePixel=0, ZIndex=46, Active=false}, closeBtn); round(closeBarB, 2, true)
 
 local minimize = create("TextButton", {AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, -60, 0.5, 0), Size=UDim2.fromOffset(36, 36), BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text="", AutoButtonColor=false, ZIndex=45}, header)
 minimize:SetAttribute("BaseTransparency", 0.1); round(minimize, 10); stroke(minimize, colors.border, 0.55, 1); polishButton(minimize, {pressScale=0.88, hoverAlpha=0.1})
 registerTheme(minimize, function(c) tween(minimize, 0.18, {BackgroundColor3 = c.card}) end)
-local minBar = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.fromScale(0.5, 0.5), Size=UDim2.fromOffset(16, 2.5), BackgroundColor3=colors.text, BorderSizePixel=0, ZIndex=46}, minimize); round(minBar, 2, true)
+local minBar = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.fromScale(0.5, 0.5), Size=UDim2.fromOffset(16, 2.5), BackgroundColor3=colors.text, BorderSizePixel=0, ZIndex=46, Active=false}, minimize); round(minBar, 2, true)
 registerTheme(minBar, function(c) minBar.BackgroundColor3 = c.text end)
 
 local pinButton = create("TextButton", {AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, -104, 0.5, 0), Size=UDim2.fromOffset(36, 36), BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text="📌", TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=15, AutoButtonColor=false, ZIndex=45}, header)
@@ -369,72 +352,51 @@ local function refreshPinVisual()
 end
 registerTheme(pinButton, refreshPinVisual)
 
-local body = create("Frame", {Name="Body", Position=UDim2.fromOffset(14, 74), Size=UDim2.new(1, -28, 1, -88), BackgroundTransparency=1, Active=true, ZIndex=15}, main)
-local sidebar = create("Frame", {Name="Sidebar", Size=UDim2.new(0, 184, 1, 0), BackgroundColor3=colors.panel, BackgroundTransparency=0.12, BorderSizePixel=0, Active=true, ZIndex=30}, body)
+local body = create("Frame", {Name="Body", Position=UDim2.fromOffset(14, 74), Size=UDim2.new(1, -28, 1, -88), BackgroundTransparency=1, Active=false, ZIndex=15}, main)
+local sidebar = create("Frame", {Name="Sidebar", Size=UDim2.new(0, 184, 1, 0), BackgroundColor3=colors.panel, BackgroundTransparency=0.12, BorderSizePixel=0, Active=false, ZIndex=30}, body)
 round(sidebar, 14)
 local sideStroke = stroke(sidebar, colors.border, 0.65, 1)
 registerTheme(sidebar, function(c) tween(sidebar, 0.2, {BackgroundColor3 = c.panel}); tween(sideStroke, 0.2, {Color = c.border}) end)
 create("UIListLayout", {Padding=UDim.new(0, 6), SortOrder=Enum.SortOrder.LayoutOrder}, sidebar)
 create("UIPadding", {PaddingTop=UDim.new(0, 12), PaddingLeft=UDim.new(0, 10), PaddingRight=UDim.new(0, 10)}, sidebar)
 
-local content = create("Frame", {Name="Content", Position=UDim2.new(0, 196, 0, 0), Size=UDim2.new(1, -196, 1, 0), BackgroundTransparency=1, Active=true, ZIndex=18}, body)
+local content = create("Frame", {Name="Content", Position=UDim2.new(0, 196, 0, 0), Size=UDim2.new(1, -196, 1, 0), BackgroundTransparency=1, Active=false, ZIndex=18}, body)
 local pages, navButtons, navLabels, navIndicators = {}, {}, {}, {}
 
 -- ============================================================
--- [FIX #3] TOUCH SCROLL — кастомная прокрутка для телефона
+-- [FIX #3] СКРОЛЛ: встроенный + AutomaticCanvasSize + Active=false
 -- ============================================================
-local ScrollManager = {
-	activePage = nil,
-	scrolling = false,
-	startTouch = nil,
-	startCanvas = 0,
-	velocity = 0,
-	lastY = 0,
-	lastTime = 0,
-	threshold = 8,
-	scrollMultiplier = 1.15,
-}
-
 local function makePage(name)
 	local p = create("ScrollingFrame", {
 		Name=name, Size=UDim2.fromScale(1, 1), BackgroundTransparency=1, BorderSizePixel=0,
-		ScrollBarThickness=4, ScrollBarImageColor3=colors.accent,
+		ScrollBarThickness=6, ScrollBarImageColor3=colors.accent, ScrollBarImageTransparency=0.2,
 		Active=true, CanvasSize=UDim2.new(), Visible=false, ZIndex=20,
-		ScrollingEnabled=false,
+		ScrollingEnabled=true,
 		ScrollingDirection=Enum.ScrollingDirection.Y,
 		ElasticBehavior=Enum.ElasticBehavior.Never,
-		AutomaticCanvasSize=Enum.AutomaticSize.None,
+		AutomaticCanvasSize=Enum.AutomaticSize.Y,
 		ClipsDescendants=true,
 	}, content)
 	registerTheme(p, function(c) p.ScrollBarImageColor3 = c.accent end)
-	create("UIPadding", {PaddingRight=UDim.new(0, 8), PaddingBottom=UDim.new(0, 14), PaddingTop=UDim.new(0, 2)}, p)
+	create("UIPadding", {PaddingRight=UDim.new(0, 10), PaddingBottom=UDim.new(0, 20), PaddingTop=UDim.new(0, 4)}, p)
 	local layout = create("UIListLayout", {Padding=UDim.new(0, 10), SortOrder=Enum.SortOrder.LayoutOrder}, p)
 	layout.Name = "PageLayout"
-	local updateCanvas
-	updateCanvas = function()
+	-- Авто-пересчёт CanvasSize через AutomaticCanvasSize + резервный ручной
+	local function updateCanvas()
 		if not p or not p.Parent then return end
 		local contentY = layout.AbsoluteContentSize.Y
-		if contentY <= 0 then
-			contentY = 0
-			for _, ch in ipairs(p:GetChildren()) do
-				if ch:IsA("GuiObject") then contentY += ch.AbsoluteSize.Y + 10 end
-			end
+		if contentY > 0 then
+			p.CanvasSize = UDim2.new(0, 0, 0, contentY + 28)
 		end
-		p.CanvasSize = UDim2.new(0, 0, 0, math.max(contentY + 24, 100))
 	end
 	trackConn(layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(updateCanvas))
 	trackConn(p:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateCanvas))
 	task.spawn(function()
 		while not isDestroyed and p and p.Parent do
-			task.wait(0.4)
+			task.wait(0.5)
 			updateCanvas()
 		end
 	end)
-	trackConn(p.ChildAdded:Connect(function(ch)
-		if ch:IsA("Frame") and not ch:IsA("TextButton") and not ch:IsA("TextBox") and not ch:IsA("ImageButton") then
-			ch.Active = false
-		end
-	end))
 	pages[name] = p; return p
 end
 
@@ -461,90 +423,13 @@ end
 local function makeNav(name, key, order)
 	local btn = create("TextButton", {Name=name, Size=UDim2.new(1, 0, 0, 42), BackgroundColor3=colors.card, BackgroundTransparency=0.52, Text="", AutoButtonColor=false, LayoutOrder=order, ZIndex=32}, sidebar)
 	round(btn, 10); polishButton(btn, {pressScale=0.96, hoverScale=1.01})
-	local bar = create("Frame", {AnchorPoint=Vector2.new(0, 0.5), Position=UDim2.new(0, 5, 0.5, 0), Size=UDim2.new(), BackgroundColor3=colors.text, BorderSizePixel=0, ZIndex=33}, btn)
+	local bar = create("Frame", {AnchorPoint=Vector2.new(0, 0.5), Position=UDim2.new(0, 5, 0.5, 0), Size=UDim2.new(), BackgroundColor3=colors.text, BorderSizePixel=0, ZIndex=33, Active=false}, btn)
 	round(bar, 3); navIndicators[name] = bar
-	local lbl = create("TextLabel", {Position=UDim2.fromOffset(16, 0), Size=UDim2.new(1, -24, 1, 0), BackgroundTransparency=1, Text=tr(key), TextColor3=colors.muted, Font=Enum.Font.GothamBold, TextSize=12, TextXAlignment=Enum.TextXAlignment.Left, ZIndex=33}, btn)
+	local lbl = create("TextLabel", {Position=UDim2.fromOffset(16, 0), Size=UDim2.new(1, -24, 1, 0), BackgroundTransparency=1, Text=tr(key), TextColor3=colors.muted, Font=Enum.Font.GothamBold, TextSize=12, TextXAlignment=Enum.TextXAlignment.Left, ZIndex=33, Active=false}, btn)
 	navButtons[name], navLabels[name] = btn, lbl
 	trackConn(btn.Activated:Connect(function() switchPage(name) end))
 end
 makeNav("Player", "player", 1); makeNav("Visuals", "visuals", 2); makeNav("ESP", "esp", 3); makeNav("Server", "server", 4); makeNav("Settings", "settings", 5)
-
-local function pointInGui(obj, pos)
-	if not obj or not obj.Parent then return false end
-	local ap, as = obj.AbsolutePosition, obj.AbsoluteSize
-	return pos.X >= ap.X and pos.X <= ap.X + as.X and pos.Y >= ap.Y and pos.Y <= ap.Y + as.Y
-end
-
-local function isSliderTouch(pos)
-	for _, desc in ipairs(content:GetDescendants()) do
-		if desc:IsA("Frame") and desc:GetAttribute("IsSliderTrack") then
-			local ap, as = desc.AbsolutePosition, desc.AbsoluteSize
-			if pos.X >= ap.X and pos.X <= ap.X + as.X and pos.Y >= ap.Y - 4 and pos.Y <= ap.Y + as.Y + 4 then
-				return true
-			end
-		end
-	end
-	return false
-end
-
-trackConn(UserInputService.TouchStarted:Connect(function(input, gp)
-	if isDestroyed or state.freeCam then return end
-	if gp then return end
-	local page = pages[currentPage]
-	if not page or not page.Visible then return end
-	if not pointInGui(page, input.Position) then return end
-	if isSliderTouch(input.Position) then return end
-	ScrollManager.activePage = page
-	ScrollManager.scrolling = false
-	ScrollManager.startTouch = input
-	ScrollManager.startCanvas = page.CanvasPosition.Y
-	ScrollManager.velocity = 0
-	ScrollManager.lastY = input.Position.Y
-	ScrollManager.lastTime = os.clock()
-end))
-
-trackConn(UserInputService.TouchMoved:Connect(function(input, gp)
-	if isDestroyed or state.freeCam then return end
-	if ScrollManager.startTouch ~= input then return end
-	local page = ScrollManager.activePage
-	if not page or not page.Visible then ScrollManager.startTouch = nil; return end
-	local dy = input.Position.Y - ScrollManager.lastY
-	local now = os.clock()
-	local dt = math.max(now - ScrollManager.lastTime, 0.001)
-	ScrollManager.velocity = -dy / dt * 0.16
-	local cur = page.CanvasPosition
-	local maxScroll = math.max(0, page.CanvasSize.Y.Offset - page.AbsoluteSize.Y)
-	local newY = math.clamp(cur.Y - dy * ScrollManager.scrollMultiplier, 0, maxScroll)
-	page.CanvasPosition = Vector2.new(0, newY)
-	ScrollManager.lastY = input.Position.Y
-	ScrollManager.lastTime = now
-	ScrollManager.scrolling = true
-end))
-
-trackConn(UserInputService.TouchEnded:Connect(function(input, gp)
-	if ScrollManager.startTouch ~= input then return end
-	ScrollManager.startTouch = nil
-	if not ScrollManager.scrolling then return end
-	ScrollManager.scrolling = false
-	local page = ScrollManager.activePage
-	if page and page.Visible then
-		page.CanvasPosition = Vector2.new(0, page.CanvasPosition.Y)
-	end
-end))
-
--- Инерция прокрутки
-trackConn(RunService.RenderStepped:Connect(function(dt)
-	if isDestroyed then return end
-	if ScrollManager.startTouch then return end
-	if math.abs(ScrollManager.velocity) < 0.05 then ScrollManager.velocity = 0; return end
-	local page = ScrollManager.activePage
-	if not page or not page.Visible then ScrollManager.velocity = 0; return end
-	local cur = page.CanvasPosition
-	local maxScroll = math.max(0, page.CanvasSize.Y.Offset - page.AbsoluteSize.Y)
-	local newY = math.clamp(cur.Y + ScrollManager.velocity * dt * 60, 0, maxScroll)
-	page.CanvasPosition = Vector2.new(0, newY)
-	ScrollManager.velocity *= math.pow(0.02, dt)
-end))
 
 -- MouseWheel для ПК/эмулятора
 trackConn(UserInputService.InputChanged:Connect(function(i)
@@ -553,17 +438,17 @@ trackConn(UserInputService.InputChanged:Connect(function(i)
 	if not page or not page.Visible then return end
 	local cur = page.CanvasPosition
 	local maxScroll = math.max(0, page.CanvasSize.Y.Offset - page.AbsoluteSize.Y)
-	local newY = math.clamp(cur.Y - i.Position.Z * 40, 0, maxScroll)
+	local newY = math.clamp(cur.Y - i.Position.Z * 60, 0, maxScroll)
 	page.CanvasPosition = Vector2.new(0, newY)
 end))
 
 local textObjects = {}
 local function keyedLabel(parent, key, height, bold)
-	local l = create("TextLabel", {Size=UDim2.new(1, 0, 0, height or 22), BackgroundTransparency=1, Text=tr(key), TextColor3=colors.text, Font=bold and Enum.Font.GothamBold or Enum.Font.GothamMedium, TextSize=bold and 11 or 13, TextXAlignment=Enum.TextXAlignment.Left, TextWrapped=true}, parent)
+	local l = create("TextLabel", {Size=UDim2.new(1, 0, 0, height or 22), BackgroundTransparency=1, Text=tr(key), TextColor3=colors.text, Font=bold and Enum.Font.GothamBold or Enum.Font.GothamMedium, TextSize=bold and 11 or 13, TextXAlignment=Enum.TextXAlignment.Left, TextWrapped=true, Active=false}, parent)
 	textObjects[#textObjects + 1] = {object=l, key=key}; return l
 end
 local function section(parent, key)
-	local box = create("Frame", {Size=UDim2.new(1, 0, 0, 48), AutomaticSize=Enum.AutomaticSize.Y, BackgroundColor3=colors.panel, BorderSizePixel=0}, parent)
+	local box = create("Frame", {Size=UDim2.new(1, 0, 0, 48), AutomaticSize=Enum.AutomaticSize.Y, BackgroundColor3=colors.panel, BorderSizePixel=0, Active=false}, parent)
 	round(box, 14); local s = stroke(box, colors.border, 0.65, 1)
 	registerTheme(box, function(c) tween(box, 0.2, {BackgroundColor3 = c.panel}); tween(s, 0.2, {Color = c.border}) end)
 	create("UIPadding", {PaddingTop=UDim.new(0, 12), PaddingBottom=UDim.new(0, 12), PaddingLeft=UDim.new(0, 14), PaddingRight=UDim.new(0, 14)}, box)
@@ -585,20 +470,19 @@ end))
 local function makeSlider(parent, key, getV, setV, def, maxV, minV)
 	minV, maxV = minV or 0, maxV or 500
 	local span = math.max(maxV - minV, 1)
-	local row = create("Frame", {Size=UDim2.new(1, 0, 0, 62), BackgroundTransparency=1}, parent)
+	local row = create("Frame", {Size=UDim2.new(1, 0, 0, 62), BackgroundTransparency=1, Active=false}, parent)
 	keyedLabel(row, key, 22, false)
 	local vb = create("TextBox", {AnchorPoint=Vector2.new(1, 0), Position=UDim2.new(1, 0, 0, 0), Size=UDim2.fromOffset(62, 22), BackgroundColor3=colors.card, BackgroundTransparency=0.15, Text=tostring(getV()), TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=12, ClearTextOnFocus=true}, row)
 	round(vb, 6); stroke(vb, colors.border, 0.55, 1); registerTheme(vb, function(c) vb.BackgroundColor3 = c.card end)
 	local rst = create("TextButton", {AnchorPoint=Vector2.new(1, 0), Position=UDim2.new(1, -68, 0, 1), Size=UDim2.fromOffset(56, 20), BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text=tr("reset"), TextColor3=colors.muted, Font=Enum.Font.GothamBold, TextSize=9, AutoButtonColor=false}, row)
 	rst:SetAttribute("BaseTransparency", 0.1); round(rst, 6); polishButton(rst, {pressScale=0.9, hoverAlpha=0.12}); registerTheme(rst, function(c) tween(rst, 0.18, {BackgroundColor3 = c.card}) end)
 	textObjects[#textObjects + 1] = {object=rst, key="reset"}
-	local trk = create("Frame", {Position=UDim2.fromOffset(0, 38), Size=UDim2.new(1, 0, 0, 6), BackgroundColor3=colors.card, BorderSizePixel=0}, row)
-	trk:SetAttribute("IsSliderTrack", true)
+	local trk = create("Frame", {Position=UDim2.fromOffset(0, 38), Size=UDim2.new(1, 0, 0, 6), BackgroundColor3=colors.card, BorderSizePixel=0, Active=true}, row)
 	round(trk, 8); registerTheme(trk, function(c) trk.BackgroundColor3 = c.card end)
 	local f = math.clamp((getV() - minV) / span, 0, 1)
-	local fill = create("Frame", {Size=UDim2.new(f, 0, 1, 0), BackgroundColor3=colors.accent, BorderSizePixel=0}, trk)
+	local fill = create("Frame", {Size=UDim2.new(f, 0, 1, 0), BackgroundColor3=colors.accent, BorderSizePixel=0, Active=false}, trk)
 	round(fill, 8); registerTheme(fill, function(c) fill.BackgroundColor3 = c.accent end)
-	local knob = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(f, 0, 0.5, 0), Size=UDim2.fromOffset(16, 16), BackgroundColor3=Color3.new(1,1,1), ZIndex=3}, trk)
+	local knob = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(f, 0, 0.5, 0), Size=UDim2.fromOffset(16, 16), BackgroundColor3=Color3.new(1,1,1), ZIndex=3, Active=false}, trk)
 	round(knob, 20)
 	local function applyN(n, anim)
 		n = math.clamp(math.floor(n + 0.5), minV, maxV); setV(n); vb.Text = tostring(n)
@@ -614,7 +498,7 @@ local function makeSlider(parent, key, getV, setV, def, maxV, minV)
 end
 
 local function makeToggle(parent, key, cb, init)
-	local row = create("Frame", {Size=UDim2.new(1, 0, 0, 40), BackgroundTransparency=1}, parent)
+	local row = create("Frame", {Size=UDim2.new(1, 0, 0, 40), BackgroundTransparency=1, Active=false}, parent)
 	keyedLabel(row, key, 40, false)
 	local en = init == true
 	local btn = create("TextButton", {AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, 0, 0.5, 0), Size=UDim2.fromOffset(74, 28), BackgroundColor3=en and colors.accent or colors.card, Text=en and tr("on") or tr("off"), TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=10, AutoButtonColor=false}, row)
@@ -738,7 +622,7 @@ local infJumpToggle = bindToggle(abilities, "infJump", {default=false, onChange=
 local modeBtn
 local function refreshJumpModeText() if modeBtn then modeBtn.Text = state.infJumpMode == "Hold" and tr("modeHold") or tr("modeTap") end end
 do
-	local row = create("Frame", {Size=UDim2.new(1, 0, 0, 36), BackgroundTransparency=1}, abilities)
+	local row = create("Frame", {Size=UDim2.new(1, 0, 0, 36), BackgroundTransparency=1, Active=false}, abilities)
 	keyedLabel(row, "infJumpMode", 36, false)
 	modeBtn = create("TextButton", {AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, 0, 0.5, 0), Size=UDim2.fromOffset(104, 28), BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text="", TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=10, AutoButtonColor=false}, row)
 	modeBtn:SetAttribute("BaseTransparency", 0.1); round(modeBtn, 8); polishButton(modeBtn, {pressScale=0.92, hoverAlpha=0.1}); registerTheme(modeBtn, function(c) tween(modeBtn, 0.18, {BackgroundColor3 = c.card}) end)
@@ -814,9 +698,9 @@ end
 local stopActiveFling
 do
 	local sec = section(visualsPage, "spectate")
-	local st = create("TextLabel", {Size=UDim2.new(1, 0, 0, 20), BackgroundTransparency=1, Text=tr("noSelection"), TextColor3=colors.accent, Font=Enum.Font.GothamBold, TextSize=12, TextXAlignment=Enum.TextXAlignment.Left}, sec)
+	local st = create("TextLabel", {Size=UDim2.new(1, 0, 0, 20), BackgroundTransparency=1, Text=tr("noSelection"), TextColor3=colors.accent, Font=Enum.Font.GothamBold, TextSize=12, TextXAlignment=Enum.TextXAlignment.Left, Active=false}, sec)
 	registerTheme(st, function(c) st.TextColor3 = c.accent end)
-	local bar = create("Frame", {Size=UDim2.new(1, 0, 0, 36), BackgroundTransparency=1}, sec)
+	local bar = create("Frame", {Size=UDim2.new(1, 0, 0, 36), BackgroundTransparency=1, Active=false}, sec)
 	create("UIListLayout", {FillDirection=Enum.FillDirection.Horizontal, Padding=UDim.new(0, 6), SortOrder=Enum.SortOrder.LayoutOrder}, bar)
 	local function mbtn(key, order)
 		local b = create("TextButton", {Size=UDim2.new(0.3333, -4, 1, 0), BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text=tr(key), TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=11, LayoutOrder=order, AutoButtonColor=false}, bar)
@@ -824,7 +708,7 @@ do
 		textObjects[#textObjects + 1] = {object=b, key=key}; return b
 	end
 	local bSpec, bTp, bFling = mbtn("actionSpectate", 1), mbtn("actionTeleport", 2), mbtn("actionFling", 3)
-	local urow = create("Frame", {Size=UDim2.new(1, 0, 0, 34), BackgroundTransparency=1}, sec)
+	local urow = create("Frame", {Size=UDim2.new(1, 0, 0, 34), BackgroundTransparency=1, Active=false}, sec)
 	create("UIListLayout", {FillDirection=Enum.FillDirection.Horizontal, Padding=UDim.new(0, 6), SortOrder=Enum.SortOrder.LayoutOrder}, urow)
 	local bStopSpec = create("TextButton", {Size=UDim2.new(0.5, -3, 1, 0), BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text=tr("stopSpectate"), TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=11, LayoutOrder=1, AutoButtonColor=false}, urow)
 	bStopSpec:SetAttribute("BaseTransparency", 0.1); round(bStopSpec, 8); polishButton(bStopSpec, {pressScale=0.96, hoverAlpha=0.1}); registerTheme(bStopSpec, function(c) tween(bStopSpec, 0.18, {BackgroundColor3 = c.card}) end); textObjects[#textObjects + 1] = {object=bStopSpec, key="stopSpectate"}
@@ -833,7 +717,7 @@ do
 	local qBox = create("TextBox", {Size=UDim2.new(1, 0, 0, 34), BackgroundColor3=colors.card, Text="", PlaceholderText=tr("searchPlayer"), PlaceholderColor3=colors.muted, TextColor3=colors.text, Font=Enum.Font.Gotham, TextSize=12, ClearTextOnFocus=false}, sec)
 	round(qBox, 8); create("UIPadding", {PaddingLeft=UDim.new(0, 10), PaddingRight=UDim.new(0, 10)}, qBox); registerTheme(qBox, function(c) qBox.BackgroundColor3 = c.card end); textObjects[#textObjects + 1] = {object=qBox, key="searchPlayer"}
 	keyedLabel(sec, "playerList", 18, true).TextColor3 = colors.muted
-	local listFrame = create("Frame", {Size=UDim2.new(1, 0, 0, 0), AutomaticSize=Enum.AutomaticSize.Y, BackgroundTransparency=1}, sec)
+	local listFrame = create("Frame", {Size=UDim2.new(1, 0, 0, 0), AutomaticSize=Enum.AutomaticSize.Y, BackgroundTransparency=1, Active=false}, sec)
 	create("UIListLayout", {Padding=UDim.new(0, 6), SortOrder=Enum.SortOrder.LayoutOrder}, listFrame)
 
 	local function refStatus()
@@ -903,15 +787,15 @@ do
 		for _, p in ipairs(Players:GetPlayers()) do if p ~= player then local h = ((p.DisplayName or "") .. " " .. p.Name):lower(); if q == "" or h:find(q, 1, true) then list[#list + 1] = p end end end
 		table.sort(list, function(a, b) return a.Name:lower() < b.Name:lower() end)
 		if selectedPlayer and not Players:FindFirstChild(selectedPlayer.Name) then selectedPlayer = nil end
-		if #list == 0 then create("TextLabel", {Size=UDim2.new(1, 0, 0, 28), BackgroundTransparency=1, Text=tr("noPlayers"), TextColor3=colors.muted, Font=Enum.Font.Gotham, TextSize=12, TextXAlignment=Enum.TextXAlignment.Left}, listFrame); refStatus(); return end
+		if #list == 0 then create("TextLabel", {Size=UDim2.new(1, 0, 0, 28), BackgroundTransparency=1, Text=tr("noPlayers"), TextColor3=colors.muted, Font=Enum.Font.Gotham, TextSize=12, TextXAlignment=Enum.TextXAlignment.Left, Active=false}, listFrame); refStatus(); return end
 		for i, p in ipairs(list) do
 			local row = create("TextButton", {Size=UDim2.new(1, 0, 0, 40), BackgroundColor3=selectedPlayer == p and colors.accent or colors.card, BackgroundTransparency=0.1, Text="", LayoutOrder=i, AutoButtonColor=false}, listFrame)
 			row:SetAttribute("BaseTransparency", 0.1); round(row, 10); polishButton(row, {pressScale=0.98, hoverAlpha=0.1})
-			local av = create("ImageLabel", {AnchorPoint=Vector2.new(0, 0.5), Position=UDim2.new(0, 6, 0.5, 0), Size=UDim2.fromOffset(28, 28), BackgroundColor3=colors.panel, BorderSizePixel=0, Image=""}, row)
+			local av = create("ImageLabel", {AnchorPoint=Vector2.new(0, 0.5), Position=UDim2.new(0, 6, 0.5, 0), Size=UDim2.fromOffset(28, 28), BackgroundColor3=colors.panel, BorderSizePixel=0, Image="", Active=false}, row)
 			round(av, 999, true)
 			if avatars[p.UserId] then av.Image = avatars[p.UserId]
 			else task.spawn(function() local ok, c = pcall(function() return Players:GetUserThumbnailAsync(p.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100) end); if ok and c and not isDestroyed then avatars[p.UserId] = c; if av.Parent then av.Image = c end end end) end
-			create("TextLabel", {Position=UDim2.fromOffset(42, 0), Size=UDim2.new(1, -50, 1, 0), BackgroundTransparency=1, Text=((p.DisplayName ~= p.Name) and (p.DisplayName .. " (@" .. p.Name .. ")") or p.Name) .. ((spectateActive and spectateTarget == p) and " [CAM]" or ""), TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=11, TextXAlignment=Enum.TextXAlignment.Left, TextTruncate=Enum.TextTruncate.AtEnd}, row)
+			create("TextLabel", {Position=UDim2.fromOffset(42, 0), Size=UDim2.new(1, -50, 1, 0), BackgroundTransparency=1, Text=((p.DisplayName ~= p.Name) and (p.DisplayName .. " (@" .. p.Name .. ")") or p.Name) .. ((spectateActive and spectateTarget == p) and " [CAM]" or ""), TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=11, TextXAlignment=Enum.TextXAlignment.Left, TextTruncate=Enum.TextTruncate.AtEnd, Active=false}, row)
 			trackConn(row.Activated:Connect(function() selectedPlayer = p; if spectateActive then spectateTarget = p; camTo(p) end; refStatus(); refreshSpectateList() end))
 		end
 		refStatus()
@@ -979,19 +863,19 @@ do
 	configBindings.espOutlineTransparency = {setUI=function(v) osS.Set(math.floor((1 - v) * 100)) end}
 
 	keyedLabel(card, "espPalette", 20, true).TextColor3 = colors.muted
-	local pbox = create("Frame", {Size=UDim2.new(1, 0, 0, 66), BackgroundColor3=colors.card, BorderSizePixel=0}, card)
+	local pbox = create("Frame", {Size=UDim2.new(1, 0, 0, 66), BackgroundColor3=colors.card, BorderSizePixel=0, Active=false}, card)
 	round(pbox, 10); registerTheme(pbox, function(c) pbox.BackgroundColor3 = c.card end)
 	create("UIPadding", {PaddingTop=UDim.new(0, 10), PaddingBottom=UDim.new(0, 10), PaddingLeft=UDim.new(0, 12), PaddingRight=UDim.new(0, 14)}, pbox)
 	create("UIListLayout", {FillDirection=Enum.FillDirection.Horizontal, VerticalAlignment=Enum.VerticalAlignment.Center, Padding=UDim.new(0, 12)}, pbox)
-	local sw = create("Frame", {Size=UDim2.fromOffset(44, 44), BackgroundColor3=state.espColor, BorderSizePixel=0, LayoutOrder=1}, pbox); round(sw, 9)
-	local bh = create("Frame", {Size=UDim2.new(1, -56, 1, 0), BackgroundTransparency=1, LayoutOrder=2}, pbox)
+	local sw = create("Frame", {Size=UDim2.fromOffset(44, 44), BackgroundColor3=state.espColor, BorderSizePixel=0, LayoutOrder=1, Active=false}, pbox); round(sw, 9)
+	local bh = create("Frame", {Size=UDim2.new(1, -56, 1, 0), BackgroundTransparency=1, LayoutOrder=2, Active=false}, pbox)
 	create("UIListLayout", {FillDirection=Enum.FillDirection.Vertical, VerticalAlignment=Enum.VerticalAlignment.Center, Padding=UDim.new(0, 8)}, bh)
-	local hb = create("Frame", {Size=UDim2.new(1, 0, 0, 14), BackgroundColor3=Color3.new(1,1,1), BorderSizePixel=0}, bh); round(hb, 6)
+	local hb = create("Frame", {Size=UDim2.new(1, 0, 0, 14), BackgroundColor3=Color3.new(1,1,1), BorderSizePixel=0, Active=true}, bh); round(hb, 6)
 	create("UIGradient", {Color=ColorSequence.new({ColorSequenceKeypoint.new(0, Color3.fromHSV(0,1,1)), ColorSequenceKeypoint.new(0.2, Color3.fromHSV(0.2,1,1)), ColorSequenceKeypoint.new(0.4, Color3.fromHSV(0.4,1,1)), ColorSequenceKeypoint.new(0.6, Color3.fromHSV(0.6,1,1)), ColorSequenceKeypoint.new(0.8, Color3.fromHSV(0.8,1,1)), ColorSequenceKeypoint.new(1, Color3.fromHSV(1,1,1))})}, hb)
-	local hk = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(state.espHue, 0, 0.5, 0), Size=UDim2.fromOffset(10, 18), BackgroundColor3=Color3.new(1,1,1), ZIndex=3}, hb); round(hk, 4)
-	local sb = create("Frame", {Size=UDim2.new(1, 0, 0, 14), BackgroundColor3=Color3.new(1,1,1), BorderSizePixel=0}, bh); round(sb, 6)
+	local hk = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(state.espHue, 0, 0.5, 0), Size=UDim2.fromOffset(10, 18), BackgroundColor3=Color3.new(1,1,1), ZIndex=3, Active=false}, hb); round(hk, 4)
+	local sb = create("Frame", {Size=UDim2.new(1, 0, 0, 14), BackgroundColor3=Color3.new(1,1,1), BorderSizePixel=0, Active=true}, bh); round(sb, 6)
 	local sg = create("UIGradient", {Color=ColorSequence.new(Color3.new(1,1,1), Color3.fromHSV(state.espHue, 1, 1))}, sb)
-	local sk = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(state.espSat, 0, 0.5, 0), Size=UDim2.fromOffset(10, 18), BackgroundColor3=Color3.new(1,1,1), ZIndex=3}, sb); round(sk, 4)
+	local sk = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(state.espSat, 0, 0.5, 0), Size=UDim2.fromOffset(10, 18), BackgroundColor3=Color3.new(1,1,1), ZIndex=3, Active=false}, sb); round(sk, 4)
 
 	syncPaletteUI = function()
 		if isDestroyed then return end
@@ -1025,8 +909,8 @@ do
 						local head = c:FindFirstChild("Head") or c:FindFirstChild("HumanoidRootPart")
 						if head then
 							local bb = Instance.new("BillboardGui"); bb.Adornee = head; bb.Size = UDim2.fromOffset(120, 24); bb.StudsOffset = Vector3.new(0, 2.7, 0); bb.AlwaysOnTop = true; bb.Parent = sgui
-							local pill = create("Frame", {Size=UDim2.fromScale(1, 1), BackgroundColor3=colors.panel, BackgroundTransparency=0.14, BorderSizePixel=0}, bb); round(pill, 999, true)
-							local lbl = create("TextLabel", {Size=UDim2.fromScale(1, 1), BackgroundTransparency=1, Text=tr("shieldTag"), TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=11}, pill)
+							local pill = create("Frame", {Size=UDim2.fromScale(1, 1), BackgroundColor3=colors.panel, BackgroundTransparency=0.14, BorderSizePixel=0, Active=false}, bb); round(pill, 999, true)
+							local lbl = create("TextLabel", {Size=UDim2.fromScale(1, 1), BackgroundTransparency=1, Text=tr("shieldTag"), TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=11, Active=false}, pill)
 							b = {gui=bb, pill=pill, lbl=lbl}; shieldBadges[c] = b
 						end
 					end
@@ -1056,7 +940,7 @@ end
 local updateTheme, refreshLanguage, applyCornerRadius, applyMenuSize, refreshSizeUI
 do
 	local app = section(settingsPage, "appearance"); keyedLabel(app, "theme", 20, true)
-	local grid = create("Frame", {Size=UDim2.new(1, 0, 0, 0), AutomaticSize=Enum.AutomaticSize.Y, BackgroundTransparency=1}, app)
+	local grid = create("Frame", {Size=UDim2.new(1, 0, 0, 0), AutomaticSize=Enum.AutomaticSize.Y, BackgroundTransparency=1, Active=false}, app)
 	create("UIGridLayout", {CellSize=UDim2.new(0.25, -6, 0, 52), CellPadding=UDim2.fromOffset(8, 8), SortOrder=Enum.SortOrder.LayoutOrder}, grid)
 	local tbtns = {}
 	updateTheme = function()
@@ -1072,7 +956,7 @@ do
 		local c = themes[name]
 		local b = create("TextButton", {Name=name, LayoutOrder=i, BackgroundColor3=Color3.fromHex(c[2]), Text="", AutoButtonColor=false}, grid)
 		round(b, 10); polishButton(b, {pressScale=0.94, hoverScale=1.02}); stroke(b, Color3.fromHex(c[4]), 0.55, 1.2)
-		create("TextLabel", {Position=UDim2.fromOffset(10, 0), Size=UDim2.new(1, -20, 1, 0), BackgroundTransparency=1, Text=name, TextColor3=Color3.new(1,1,1), Font=Enum.Font.GothamBold, TextSize=10, TextXAlignment=Enum.TextXAlignment.Left}, b)
+		create("TextLabel", {Position=UDim2.fromOffset(10, 0), Size=UDim2.new(1, -20, 1, 0), BackgroundTransparency=1, Text=name, TextColor3=Color3.new(1,1,1), Font=Enum.Font.GothamBold, TextSize=10, TextXAlignment=Enum.TextXAlignment.Left, Active=false}, b)
 		tbtns[name] = b; trackConn(b.Activated:Connect(function() state.theme = name; updateTheme(); triggerAutoSave() end))
 	end
 
@@ -1102,7 +986,7 @@ do
 			local layout = page:FindFirstChild("PageLayout")
 			if layout then
 				local contentY = layout.AbsoluteContentSize.Y
-				if contentY > 0 then page.CanvasSize = UDim2.new(0, 0, 0, math.max(contentY + 24, 100)) end
+				if contentY > 0 then page.CanvasSize = UDim2.new(0, 0, 0, contentY + 28) end
 			end
 		end
 	end
@@ -1127,12 +1011,13 @@ do
 		end
 		refreshSizeUI()
 		if applyWindowPosition then applyWindowPosition() end
+		applyCornerRadiusGlobal(state.cornerRadius)
 	end
 
 	local sc = section(settingsPage, "interface")
 	bindSlider(sc, "cornerRadius", {default=12, min=0, max=50, onChange=applyCornerRadius})
 	keyedLabel(sc, "menuSize", 20, true).TextColor3 = colors.muted
-	local sg = create("Frame", {Size=UDim2.new(1, 0, 0, 0), AutomaticSize=Enum.AutomaticSize.Y, BackgroundTransparency=1}, sc)
+	local sg = create("Frame", {Size=UDim2.new(1, 0, 0, 0), AutomaticSize=Enum.AutomaticSize.Y, BackgroundTransparency=1, Active=false}, sc)
 	create("UIGridLayout", {CellSize=UDim2.new(0.5, -4, 0, 38), CellPadding=UDim2.fromOffset(8, 8), SortOrder=Enum.SortOrder.LayoutOrder}, sg)
 	for k, pr in pairs(menuSizePresets) do
 		local b = create("TextButton", {Name=k, LayoutOrder=pr.order, BackgroundColor3=colors.card, BackgroundTransparency=0.16, Text=tr(pr.labelKey), TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=11, AutoButtonColor=false}, sg)
@@ -1170,7 +1055,7 @@ do
 	local sec = section(settingsPage, "configs")
 	local nb = create("TextBox", {Size=UDim2.new(1, 0, 0, 38), BackgroundColor3=colors.card, Text="", PlaceholderText=tr("configName"), PlaceholderColor3=colors.muted, TextColor3=colors.text, Font=Enum.Font.Gotham, TextSize=12, ClearTextOnFocus=false}, sec)
 	round(nb, 8); create("UIPadding", {PaddingLeft=UDim.new(0, 10), PaddingRight=UDim.new(0, 10)}, nb); registerTheme(nb, function(c) nb.BackgroundColor3 = c.card end); textObjects[#textObjects + 1] = {object=nb, key="configName"}
-	local list = create("Frame", {Size=UDim2.new(1, 0, 0, 0), AutomaticSize=Enum.AutomaticSize.Y, BackgroundTransparency=1}, sec)
+	local list = create("Frame", {Size=UDim2.new(1, 0, 0, 0), AutomaticSize=Enum.AutomaticSize.Y, BackgroundTransparency=1, Active=false}, sec)
 	create("UIListLayout", {Padding=UDim.new(0, 6), SortOrder=Enum.SortOrder.LayoutOrder}, list)
 
 	local refList
@@ -1211,9 +1096,6 @@ do
 	end
 end
 
--- ============================================================
--- [FIX #2] LAUNCHER + PIN в одном контейнере (булавка не дёргается)
--- ============================================================
 local launcherGui = create("ScreenGui", {Name="ARTHUB_TopbarGui", ResetOnSpawn=false, IgnoreGuiInset=true, DisplayOrder=120}, guiParent)
 
 local launcherContainer = create("Frame", {
@@ -1222,7 +1104,7 @@ local launcherContainer = create("Frame", {
 	Position=UDim2.fromOffset(210, 28),
 	Size=UDim2.new(0, 60, 0, 38),
 	AutomaticSize=Enum.AutomaticSize.X,
-	BackgroundTransparency=1, BorderSizePixel=0, Visible=false, ZIndex=125
+	BackgroundTransparency=1, BorderSizePixel=0, Visible=false, ZIndex=125, Active=false
 }, launcherGui)
 create("UIListLayout", {FillDirection=Enum.FillDirection.Horizontal, VerticalAlignment=Enum.VerticalAlignment.Center, Padding=UDim.new(0, 6), SortOrder=Enum.SortOrder.LayoutOrder}, launcherContainer)
 
@@ -1331,10 +1213,10 @@ end
 
 local confirmGui = create("ScreenGui", {Name="ARTHUB_ConfirmGui", ResetOnSpawn=false, IgnoreGuiInset=true, DisplayOrder=200, Enabled=false}, guiParent)
 local confirmBackdrop = create("Frame", {Size=UDim2.fromScale(1, 1), BackgroundColor3=Color3.new(0, 0, 0), BackgroundTransparency=0.45, BorderSizePixel=0, Active=true}, confirmGui)
-local confirmBox = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.fromScale(0.5, 0.5), Size=UDim2.fromOffset(360, 176), BackgroundColor3=colors.panel, BorderSizePixel=0}, confirmBackdrop)
+local confirmBox = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.fromScale(0.5, 0.5), Size=UDim2.fromOffset(360, 176), BackgroundColor3=colors.panel, BorderSizePixel=0, Active=false}, confirmBackdrop)
 round(confirmBox, 14); local cStroke = stroke(confirmBox, colors.border, 0.35, 1.3)
-local confirmTitle = create("TextLabel", {Position=UDim2.fromOffset(18, 16), Size=UDim2.new(1, -36, 0, 26), BackgroundTransparency=1, Text=tr("confirmTitle"), TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=17, TextXAlignment=Enum.TextXAlignment.Left}, confirmBox)
-local confirmDesc = create("TextLabel", {Position=UDim2.fromOffset(18, 48), Size=UDim2.new(1, -36, 0, 48), BackgroundTransparency=1, Text=tr("confirmDesc"), TextColor3=colors.muted, Font=Enum.Font.Gotham, TextSize=13, TextXAlignment=Enum.TextXAlignment.Left, TextWrapped=true}, confirmBox)
+local confirmTitle = create("TextLabel", {Position=UDim2.fromOffset(18, 16), Size=UDim2.new(1, -36, 0, 26), BackgroundTransparency=1, Text=tr("confirmTitle"), TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=17, TextXAlignment=Enum.TextXAlignment.Left, Active=false}, confirmBox)
+local confirmDesc = create("TextLabel", {Position=UDim2.fromOffset(18, 48), Size=UDim2.new(1, -36, 0, 48), BackgroundTransparency=1, Text=tr("confirmDesc"), TextColor3=colors.muted, Font=Enum.Font.Gotham, TextSize=13, TextXAlignment=Enum.TextXAlignment.Left, TextWrapped=true, Active=false}, confirmBox)
 local cancelConfirmBtn = create("TextButton", {Position=UDim2.fromOffset(18, 118), Size=UDim2.new(0.5, -24, 0, 40), BackgroundColor3=colors.card, Text=tr("confirmCancel"), TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=12, AutoButtonColor=false}, confirmBox)
 round(cancelConfirmBtn, 10); polishButton(cancelConfirmBtn, {pressScale=0.95})
 local deleteConfirmBtn = create("TextButton", {AnchorPoint=Vector2.new(1, 0), Position=UDim2.new(1, -18, 0, 118), Size=UDim2.new(0.5, -24, 0, 40), BackgroundColor3=Color3.fromRGB(210, 58, 74), Text=tr("confirmDelete"), TextColor3=Color3.new(1, 1, 1), Font=Enum.Font.GothamBold, TextSize=12, AutoButtonColor=false}, confirmBox)
@@ -1436,7 +1318,6 @@ do
 	end))
 end
 
--- [FIX #2] Драг лаунчера: двигаем КОНТЕЙНЕР, булавка едет с ним
 do
 	local act, origin, dragOrig, moved, hTok, hToggled = nil, Vector2.zero, Vector2.zero, false, 0, false
 
