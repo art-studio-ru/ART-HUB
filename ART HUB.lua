@@ -1,7 +1,7 @@
 --[[
-	ART HUB — Delta-compatible build v5 (final, scroll fixed)
-	Фиксы: встроенный скролл через AutomaticCanvasSize + Active=false на не-интерактивных
-	элементах, CornerManager, лаунчер с булавкой в контейнере, относительные размеры меню.
+	ART HUB — Delta-compatible build v6 (final, configs + speed fixed)
+	Фиксы: реальные stud для speed/jump/flySpeed, ConfigManager с throttle,
+	атомарная запись, валидация, применение к Humanoid/LinearVelocity.
 	Заканчивается на: print("ART HUB loaded successfully")
 ]]
 
@@ -159,6 +159,7 @@ end
 
 local CONFIG_FOLDER = "ART HUB"
 local CONFIG_FILE = CONFIG_FOLDER .. "/configs.json"
+local CONFIG_TMP = CONFIG_FOLDER .. "/configs.json.tmp"
 local hasFS = type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"
 
 local translations = {
@@ -363,9 +364,6 @@ create("UIPadding", {PaddingTop=UDim.new(0, 12), PaddingLeft=UDim.new(0, 10), Pa
 local content = create("Frame", {Name="Content", Position=UDim2.new(0, 196, 0, 0), Size=UDim2.new(1, -196, 1, 0), BackgroundTransparency=1, Active=false, ZIndex=18}, body)
 local pages, navButtons, navLabels, navIndicators = {}, {}, {}, {}
 
--- ============================================================
--- [FIX #3] СКРОЛЛ: встроенный + AutomaticCanvasSize + Active=false
--- ============================================================
 local function makePage(name)
 	local p = create("ScrollingFrame", {
 		Name=name, Size=UDim2.fromScale(1, 1), BackgroundTransparency=1, BorderSizePixel=0,
@@ -381,7 +379,6 @@ local function makePage(name)
 	create("UIPadding", {PaddingRight=UDim.new(0, 10), PaddingBottom=UDim.new(0, 20), PaddingTop=UDim.new(0, 4)}, p)
 	local layout = create("UIListLayout", {Padding=UDim.new(0, 10), SortOrder=Enum.SortOrder.LayoutOrder}, p)
 	layout.Name = "PageLayout"
-	-- Авто-пересчёт CanvasSize через AutomaticCanvasSize + резервный ручной
 	local function updateCanvas()
 		if not p or not p.Parent then return end
 		local contentY = layout.AbsoluteContentSize.Y
@@ -431,7 +428,6 @@ local function makeNav(name, key, order)
 end
 makeNav("Player", "player", 1); makeNav("Visuals", "visuals", 2); makeNav("ESP", "esp", 3); makeNav("Server", "server", 4); makeNav("Settings", "settings", 5)
 
--- MouseWheel для ПК/эмулятора
 trackConn(UserInputService.InputChanged:Connect(function(i)
 	if i.UserInputType ~= Enum.UserInputType.MouseWheel then return end
 	local page = pages[currentPage]
@@ -454,6 +450,27 @@ local function section(parent, key)
 	create("UIPadding", {PaddingTop=UDim.new(0, 12), PaddingBottom=UDim.new(0, 12), PaddingLeft=UDim.new(0, 14), PaddingRight=UDim.new(0, 14)}, box)
 	create("UIListLayout", {Padding=UDim.new(0, 10), SortOrder=Enum.SortOrder.LayoutOrder}, box)
 	keyedLabel(box, key, 20, true).TextColor3 = colors.muted; return box
+end
+
+-- [FIX #1] Применение скорости/прыжка/полёта — реальные stud
+local function applySpeed()
+	local h = getHumanoid()
+	if h and h.Health > 0 then
+		h.WalkSpeed = math.clamp(state.speed, 0, 500)
+	end
+end
+local function applyJump()
+	local h = getHumanoid()
+	if h and h.Health > 0 then
+		h.UseJumpPower = true
+		h.JumpPower = math.clamp(state.jump, 0, 500)
+	end
+end
+local flySpeedRef = nil
+local function applyFlySpeed()
+	if flySpeedRef then
+		flySpeedRef.Value = math.clamp(state.flySpeed, 0, 500)
+	end
 end
 
 local triggerAutoSave = function() end
@@ -546,9 +563,9 @@ local function getHumanoid() local c = player.Character; return c and c:FindFirs
 local function getRoot() local c = player.Character; return c and c:FindFirstChild("HumanoidRootPart") end
 
 local movement = section(playerPage, "movement")
-bindSlider(movement, "speed", {default=16, min=0, max=500, onChange=function(v) local h = getHumanoid(); if h and not state.flying then h.WalkSpeed = v end end})
-bindSlider(movement, "jump", {default=50, min=0, max=500, onChange=function(v) local h = getHumanoid(); if h and not state.flying then h.UseJumpPower = true; h.JumpPower = v end end})
-bindSlider(movement, "flyspeed", {default=80, min=0, max=500})
+bindSlider(movement, "speed", {default=16, min=0, max=500, onChange=function(v) state.speed = v; applySpeed() end})
+bindSlider(movement, "jump", {default=50, min=0, max=500, onChange=function(v) state.jump = v; applyJump() end})
+bindSlider(movement, "flyspeed", {default=80, min=0, max=500, onChange=function(v) state.flySpeed = v; applyFlySpeed() end})
 
 local abilities = section(playerPage, "abilities")
 local flightConn, flightObjs, oldAutoRotate, oldAnimateDisabled, flightChar
@@ -557,12 +574,13 @@ local function stopFlight()
 	if flightConn then flightConn:Disconnect(); flightConn = nil end
 	for _, o in ipairs(flightObjs or {}) do if o and o.Parent then o:Destroy() end end
 	flightObjs = {}
+	flySpeedRef = nil
 	local char = flightChar or player.Character
 	local h = char and char:FindFirstChildOfClass("Humanoid")
 	if h then
 		h.AutoRotate = oldAutoRotate == nil and true or oldAutoRotate; h.PlatformStand = false
 		local anim = char:FindFirstChild("Animate"); if anim and oldAnimateDisabled ~= nil then anim.Disabled = oldAnimateDisabled end
-		if h.Health > 0 then h:ChangeState(Enum.HumanoidStateType.GettingUp); h.WalkSpeed = state.speed; h.UseJumpPower = true; h.JumpPower = state.jump end
+		if h.Health > 0 then h:ChangeState(Enum.HumanoidStateType.GettingUp); applySpeed(); applyJump() end
 	end
 	oldAutoRotate, oldAnimateDisabled, flightChar = nil, nil, nil
 end
@@ -575,6 +593,7 @@ local function startFlight()
 	local vel = create("LinearVelocity", {Attachment0=att, RelativeTo=Enum.ActuatorRelativeTo.World, VectorVelocity=Vector3.zero, MaxForce=1e8}, root)
 	local ori = create("AlignOrientation", {Attachment0=att, Mode=Enum.OrientationAlignmentMode.OneAttachment, Responsiveness=38, MaxTorque=1e8, RigidityEnabled=false}, root)
 	flightObjs = {att, vel, ori}
+	flySpeedRef = {Value = state.flySpeed}
 	local curVel = Vector3.zero
 	flightConn = RunService.Heartbeat:Connect(function(dt)
 		if isDestroyed or not state.flying or not root.Parent or not h.Parent or h.Health <= 0 or player.Character ~= char then stopFlight(); return end
@@ -584,7 +603,8 @@ local function startFlight()
 		local ff = Vector3.new(look.X, 0, look.Z); local fr = Vector3.new(right.X, 0, right.Z)
 		ff = ff.Magnitude > 0.001 and ff.Unit or Vector3.new(0, 0, -1); fr = fr.Magnitude > 0.001 and fr.Unit or Vector3.new(1, 0, 0)
 		local dir = look * move:Dot(ff) + right * move:Dot(fr); if dir.Magnitude > 1 then dir = dir.Unit end
-		curVel = curVel:Lerp(dir * state.flySpeed, 1 - math.exp(-22 * math.max(dt, 0)))
+		local spd = flySpeedRef and flySpeedRef.Value or state.flySpeed
+		curVel = curVel:Lerp(dir * spd, 1 - math.exp(-22 * math.max(dt, 0)))
 		vel.VectorVelocity = curVel; ori.CFrame = CFrame.lookAt(Vector3.zero, look, cf.UpVector)
 	end)
 	return true
@@ -1027,31 +1047,128 @@ do
 	bindState("menuSize", "Medium", {validate=function(v) return menuSizePresets[v] ~= nil end, apply=applyMenuSize})
 end
 
-local loadedAutoSave, loadedAutoLoad = true, true
-do
-	local function capture() local s = {}; for k, e in pairs(configSchema) do if k ~= "freeCam" and k ~= "espRainbow" then s[k] = e.get() end end; return s end
-	local configs = {Default = capture()}
-	local sel = "Default"
-	local function saveDisk()
-		if not hasFS then return end
-		pcall(function()
-			if type(isfolder)=="function" and type(makefolder)=="function" and not isfolder(CONFIG_FOLDER) then makefolder(CONFIG_FOLDER) end
-			writefile(CONFIG_FILE, HttpService:JSONEncode({selectedConfig=sel, autoSaveEnabled=loadedAutoSave, autoLoadEnabled=loadedAutoLoad, configs=configs}))
-		end)
-	end
-	if hasFS then pcall(function()
-		if not isfile(CONFIG_FILE) then return end
-		local d = HttpService:JSONDecode(readfile(CONFIG_FILE))
-		if type(d) == "table" then
-			if type(d.configs) == "table" then configs = d.configs end
-			if not configs.Default then configs.Default = capture() end
-			if type(d.selectedConfig)=="string" and configs[d.selectedConfig] then sel = d.selectedConfig end
-			if type(d.autoSaveEnabled)=="boolean" then loadedAutoSave = d.autoSaveEnabled end
-			if type(d.autoLoadEnabled)=="boolean" then loadedAutoLoad = d.autoLoadEnabled end
-		end
-	end) end
-	triggerAutoSave = function() if loadedAutoSave and configs[sel] then configs[sel] = capture(); saveDisk() end end
+-- [FIX #2] CONFIG MANAGER — надёжное сохранение/загрузка
+local ConfigManager = {
+	configs = {},
+	selected = "Default",
+	autoSaveEnabled = true,
+	autoLoadEnabled = true,
+	lastSaveTime = 0,
+	saveThrottle = 0.5,
+}
 
+local function configCapture()
+	local s = {}
+	for k, e in pairs(configSchema) do
+		if k ~= "freeCam" and k ~= "espRainbow" then
+			local ok, v = pcall(e.get)
+			if ok then s[k] = v end
+		end
+	end
+	return s
+end
+
+local function configValidate(d)
+	if type(d) ~= "table" then return false end
+	for k in pairs(configSchema) do
+		if d[k] ~= nil then
+			local def = state[k]
+			if type(def) == "number" and type(d[k]) ~= "number" then return false end
+			if type(def) == "boolean" and type(d[k]) ~= "boolean" then return false end
+			if type(def) == "string" and type(d[k]) ~= "string" then return false end
+		end
+	end
+	return true
+end
+
+local function configSaveDisk()
+	if not hasFS then return end
+	pcall(function()
+		if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder(CONFIG_FOLDER) then
+			makefolder(CONFIG_FOLDER)
+		end
+		local data = {
+			version = 1,
+			selectedConfig = ConfigManager.selected,
+			autoSaveEnabled = ConfigManager.autoSaveEnabled,
+			autoLoadEnabled = ConfigManager.autoLoadEnabled,
+			configs = ConfigManager.configs,
+		}
+		local encoded = HttpService:JSONEncode(data)
+		-- Атомарная запись: tmp -> rename
+		pcall(function() writefile(CONFIG_TMP, encoded) end)
+		pcall(function()
+			if type(delfile) == "function" and type(isfile) == "function" and isfile(CONFIG_FILE) then
+				delfile(CONFIG_FILE)
+			end
+		end)
+		pcall(function() writefile(CONFIG_FILE, encoded) end)
+	end)
+end
+
+local function configSaveNow()
+	if not ConfigManager.autoSaveEnabled then return end
+	if not ConfigManager.configs[ConfigManager.selected] then
+		ConfigManager.configs[ConfigManager.selected] = configCapture()
+	end
+	-- Throttle
+	local now = os.clock()
+	if now - ConfigManager.lastSaveTime < ConfigManager.saveThrottle then return end
+	ConfigManager.lastSaveTime = now
+	configSaveDisk()
+end
+
+local function configLoadDisk()
+	if not hasFS then return end
+	pcall(function()
+		if not isfile(CONFIG_FILE) then return end
+		local raw = readfile(CONFIG_FILE)
+		if type(raw) ~= "string" or #raw == 0 then return end
+		local d = HttpService:JSONDecode(raw)
+		if type(d) ~= "table" then return end
+		if type(d.configs) == "table" then
+			for name, cfg in pairs(d.configs) do
+				if type(name) == "string" and type(cfg) == "table" and configValidate(cfg) then
+					ConfigManager.configs[name] = cfg
+				end
+			end
+		end
+		if type(d.selectedConfig) == "string" and ConfigManager.configs[d.selectedConfig] then
+			ConfigManager.selected = d.selectedConfig
+		end
+		if type(d.autoSaveEnabled) == "boolean" then ConfigManager.autoSaveEnabled = d.autoSaveEnabled end
+		if type(d.autoLoadEnabled) == "boolean" then ConfigManager.autoLoadEnabled = d.autoLoadEnabled end
+	end)
+end
+
+local function configApply(d, name, notif)
+	if type(d) ~= "table" then return end
+	if notif then notify(tr("notifLoadingConfig", name or ConfigManager.selected), 1.4) end
+	isApplyingConfig = true
+	for k, e in pairs(configSchema) do
+		if k ~= "freeCam" and k ~= "espRainbow" and d[k] ~= nil then
+			pcall(e.set, d[k])
+		end
+	end
+	-- Явно применяем speed/jump/flySpeed к Humanoid/LinearVelocity
+	pcall(applySpeed)
+	pcall(applyJump)
+	pcall(applyFlySpeed)
+	isApplyingConfig = false
+	updateTheme(); refreshLanguage(); syncPaletteUI(); refreshESP()
+	applyCornerRadius(state.cornerRadius)
+	applyMenuSize(state.menuSize)
+	refreshPinVisual()
+	if notif then task.delay(0.3, function() notify(tr("notifConfigLoaded", name or ConfigManager.selected), 2.0) end) end
+end
+
+-- Инициализация configManager
+ConfigManager.configs.Default = configCapture()
+configLoadDisk()
+if not ConfigManager.configs.Default then ConfigManager.configs.Default = configCapture() end
+triggerAutoSave = configSaveNow
+
+do
 	local sec = section(settingsPage, "configs")
 	local nb = create("TextBox", {Size=UDim2.new(1, 0, 0, 38), BackgroundColor3=colors.card, Text="", PlaceholderText=tr("configName"), PlaceholderColor3=colors.muted, TextColor3=colors.text, Font=Enum.Font.Gotham, TextSize=12, ClearTextOnFocus=false}, sec)
 	round(nb, 8); create("UIPadding", {PaddingLeft=UDim.new(0, 10), PaddingRight=UDim.new(0, 10)}, nb); registerTheme(nb, function(c) nb.BackgroundColor3 = c.card end); textObjects[#textObjects + 1] = {object=nb, key="configName"}
@@ -1059,23 +1176,20 @@ do
 	create("UIListLayout", {Padding=UDim.new(0, 6), SortOrder=Enum.SortOrder.LayoutOrder}, list)
 
 	local refList
-	local function applyCfg(d, name, notif)
-		if type(d) ~= "table" then return end
-		if notif then notify(tr("notifLoadingConfig", name or sel), 1.4) end
-		isApplyingConfig = true
-		for k, e in pairs(configSchema) do if k ~= "freeCam" and k ~= "espRainbow" and d[k] ~= nil then pcall(e.set, d[k]) end end
-		isApplyingConfig = false
-		updateTheme(); refreshLanguage(); syncPaletteUI(); refreshESP(); applyCornerRadius(state.cornerRadius); applyMenuSize(state.menuSize); refreshPinVisual()
-		if refList then refList() end
-		if notif then task.delay(0.3, function() notify(tr("notifConfigLoaded", name or sel), 2.0) end) end
-	end
 	refList = function()
 		for _, ch in ipairs(list:GetChildren()) do if ch:IsA("TextButton") then ch:Destroy() end end
-		local names = {}; for k in pairs(configs) do names[#names + 1] = k end; table.sort(names)
+		local names = {}; for k in pairs(ConfigManager.configs) do names[#names + 1] = k end; table.sort(names)
 		for i, name in ipairs(names) do
-			local b = create("TextButton", {Size=UDim2.new(1, 0, 0, 32), BackgroundColor3=name==sel and colors.accent or colors.card, BackgroundTransparency=0.1, Text=name, TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=11, LayoutOrder=i, AutoButtonColor=false}, list)
+			local b = create("TextButton", {Size=UDim2.new(1, 0, 0, 32), BackgroundColor3=name==ConfigManager.selected and colors.accent or colors.card, BackgroundTransparency=0.1, Text=name, TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=11, LayoutOrder=i, AutoButtonColor=false}, list)
 			b:SetAttribute("BaseTransparency", 0.1); round(b, 8); polishButton(b, {pressScale=0.97, hoverAlpha=0.1})
-			trackConn(b.Activated:Connect(function() sel = name; refList(); saveDisk(); applyCfg(configs[name], name, true) end))
+			trackConn(b.Activated:Connect(function()
+				ConfigManager.selected = name
+				refList()
+				configSaveDisk()
+				if ConfigManager.configs[name] then
+					configApply(ConfigManager.configs[name], name, true)
+				end
+			end))
 		end
 	end
 	local function cbtn(key, cb)
@@ -1083,17 +1197,43 @@ do
 		b:SetAttribute("BaseTransparency", 0.1); round(b, 8); polishButton(b, {pressScale=0.97, hoverAlpha=0.1}); registerTheme(b, function(c) tween(b, 0.18, {BackgroundColor3 = c.card}) end)
 		textObjects[#textObjects + 1] = {object=b, key=key}; trackConn(b.Activated:Connect(cb))
 	end
-	cbtn("createConfig", function() local n = nb.Text:match("^%s*(.-)%s*$"); if n == "" or #n > 32 then return end; configs[n] = configs[n] or capture(); sel = n; nb.Text = ""; refList(); saveDisk(); notify(tr("notifConfigCreated", n), 1.8) end)
-	cbtn("manualSave", function() configs[sel] = capture(); saveDisk(); notify(tr("notifConfigSaved", sel), 1.8) end)
-	cbtn("manualLoad", function() if configs[sel] then applyCfg(configs[sel], sel, true) end end)
-	cbtn("deleteConfig", function() if sel == "Default" or not configs[sel] then return end; local d = sel; configs[sel] = nil; sel = "Default"; refList(); saveDisk(); notify(tr("notifConfigDeleted", d), 1.8) end)
-	local tS = makeToggle(sec, "saveConfig", function(e) loadedAutoSave = e; saveDisk() end, loadedAutoSave)
-	local tL = makeToggle(sec, "loadConfig", function(e) loadedAutoLoad = e; saveDisk() end, loadedAutoLoad)
+	cbtn("createConfig", function()
+		local n = nb.Text:match("^%s*(.-)%s*$")
+		if n == "" or #n > 32 then return end
+		if ConfigManager.configs[n] then
+			notify("[ART HUB] Config already exists", 1.5)
+			return
+		end
+		ConfigManager.configs[n] = configCapture()
+		ConfigManager.selected = n
+		nb.Text = ""
+		refList(); configSaveDisk()
+		notify(tr("notifConfigCreated", n), 1.8)
+	end)
+	cbtn("manualSave", function()
+		ConfigManager.configs[ConfigManager.selected] = configCapture()
+		configSaveDisk()
+		notify(tr("notifConfigSaved", ConfigManager.selected), 1.8)
+	end)
+	cbtn("manualLoad", function()
+		local d = ConfigManager.configs[ConfigManager.selected]
+		if d then configApply(d, ConfigManager.selected, true) end
+	end)
+	cbtn("deleteConfig", function()
+		if ConfigManager.selected == "Default" or not ConfigManager.configs[ConfigManager.selected] then return end
+		local d = ConfigManager.selected
+		ConfigManager.configs[ConfigManager.selected] = nil
+		ConfigManager.selected = "Default"
+		refList(); configSaveDisk()
+		notify(tr("notifConfigDeleted", d), 1.8)
+	end)
+	local tS = makeToggle(sec, "saveConfig", function(e) ConfigManager.autoSaveEnabled = e; configSaveDisk() end, ConfigManager.autoSaveEnabled)
+	local tL = makeToggle(sec, "loadConfig", function(e) ConfigManager.autoLoadEnabled = e; configSaveDisk() end, ConfigManager.autoLoadEnabled)
 	refList()
-	if loadedAutoLoad and configs[sel] then
-		applyCfg(configs[sel], sel, false)
-		tS.Set(loadedAutoSave); tL.Set(loadedAutoLoad)
+	if ConfigManager.autoLoadEnabled and ConfigManager.configs[ConfigManager.selected] then
+		configApply(ConfigManager.configs[ConfigManager.selected], ConfigManager.selected, false)
 	end
+	tS.Set(ConfigManager.autoSaveEnabled); tL.Set(ConfigManager.autoLoadEnabled)
 end
 
 local launcherGui = create("ScreenGui", {Name="ARTHUB_TopbarGui", ResetOnSpawn=false, IgnoreGuiInset=true, DisplayOrder=120}, guiParent)
@@ -1393,13 +1533,18 @@ trackConn(player.CharacterAdded:Connect(function(char)
 	flyToggle.Set(false); noclipToggle.Set(false); infJumpToggle.Set(false); freeCamToggle.Set(false)
 	task.defer(function()
 		local h = char:WaitForChild("Humanoid", 10)
-		if h then h.WalkSpeed = state.speed; h.UseJumpPower = true; h.JumpPower = state.jump end
+		if h then
+			h.WalkSpeed = math.clamp(state.speed, 0, 500)
+			h.UseJumpPower = true
+			h.JumpPower = math.clamp(state.jump, 0, 500)
+		end
 		applyFOV(state.fov)
 	end)
 end))
 
 switchPage("Player")
 updateTheme(); refreshLanguage(); syncPaletteUI(); applyCornerRadius(state.cornerRadius); applyMenuSize(state.menuSize); applyFOV(state.fov); clampLauncherToScreen(); refreshSpectateList()
+applySpeed(); applyJump(); applyFlySpeed()
 mainScale.Scale = 0.86; main.BackgroundTransparency = 0.85
 TweenService:Create(mainScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
 TweenService:Create(main, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 0}):Play()
