@@ -1,4 +1,3 @@
---[[ ART HUB LocalScript / Executor (Direct Run, No HttpGet/Loadstring) ]]
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -107,7 +106,6 @@ local function polishButton(button, opts)
 	end)
 end
 
--- === ФАЙЛОВАЯ СИСТЕМА ===
 local CONFIG_FOLDER = "ART HUB"
 local CONFIG_FILE = CONFIG_FOLDER .. "/configs.json"
 local hasFS = type(writefile) == "function"
@@ -279,7 +277,6 @@ local gui = create("ScreenGui", {
 }, guiParent)
 local uiScale = create("UIScale", {Scale=0.88}, gui)
 
--- === УВЕДОМЛЕНИЯ ===
 local notifHolder = create("Frame", {
 	Name="Notifications", AnchorPoint=Vector2.new(1, 0),
 	Position=UDim2.new(1, -18, 0, 68), Size=UDim2.new(0, 320, 0, 260),
@@ -336,7 +333,6 @@ local function notify(title, duration)
 	end)
 end
 
--- === ГЛАВНОЕ ОКНО ===
 local main = create("Frame", {
 	Name="Main", AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(0.5, 0, 0.5, 0),
 	Size=UDim2.fromOffset(820, 530), BackgroundColor3=colors.bg, BorderSizePixel=0, Active=true, ClipsDescendants=false, ZIndex=10
@@ -571,7 +567,6 @@ local function makeToggle(parent, key, callback, initial)
 	return {Set=function(value) enabled = value == true; refresh() end}
 end
 
--- === КОНФИГИ ===
 local configSchema, configBindings = {}, {}
 local isApplyingConfig = false
 local function bindState(key, defaultValue, opts)
@@ -616,7 +611,6 @@ local function bindSlider(parent, key, opts)
 	return ctrl
 end
 
--- === PLAYER ===
 local movement = section(playerPage, "movement")
 local function getHumanoid() local c = player.Character; return c and c:FindFirstChildOfClass("Humanoid") end
 local function getRoot() local c = player.Character; return c and c:FindFirstChild("HumanoidRootPart") end
@@ -745,7 +739,6 @@ local function startAntiAfk()
 end
 bindToggle(abilities, "antiAfk", {default=false, onChange=function(e) if e then startAntiAfk() else stopAntiAfk() end end})
 
--- === VISUALS ===
 local cameraSection = section(visualsPage, "camera")
 local function applyFOV(v) local cam = workspace.CurrentCamera; if cam then cam.FieldOfView = math.clamp(v, 30, 120) end end
 bindSlider(cameraSection, "fov", {default=70, min=30, max=120, onChange=applyFOV})
@@ -831,7 +824,6 @@ local function startFreeCam()
 end
 freeCamToggle = bindToggle(cameraSection, "freeCam", {default=false, autoSave=false, onChange=function(e) if e then if not startFreeCam() then error("Camera is not ready") end else stopFreeCam() end end})
 
--- === ТАБЛИЦА ИГРОКОВ ===
 local spectateSection = section(visualsPage, "spectate")
 local spectateStatus = create("TextLabel", {Size=UDim2.new(1, 0, 0, 20), BackgroundTransparency=1, Text=tr("noSelection"), TextColor3=colors.accent, Font=Enum.Font.GothamBold, TextSize=12, TextXAlignment=Enum.TextXAlignment.Left}, spectateSection)
 registerTheme(spectateStatus, function(c) spectateStatus.TextColor3 = c.accent end)
@@ -1067,7 +1059,6 @@ RunService.RenderStepped:Connect(function(dt)
 end)
 workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function() task.defer(function() applyFOV(state.fov) end) end)
 
--- === ESP + ЩИТ И ТАЙМЕР ===
 local espCard = section(espPage, "esp")
 keyedLabel(espCard, "espDescription", 24, false)
 local espHighlights, shieldBadges, shieldTrackers = {}, {}, {}
@@ -1174,7 +1165,7 @@ end
 bindToggle(espCard, "espEnabled", {default=false, onChange=refreshESP})
 bindToggle(espCard, "espPlayers", {default=true, onChange=refreshESP})
 bindToggle(espCard, "espNPCs", {default=true, onChange=refreshESP})
-bindToggle(espCard, "espShield", {default=true, onChange=function(e) if not e then for m in pairs(shieldBadges) do removeShieldBadge(m) end end end})
+bindToggle(espCard, "espShield", {default=true, onChange=function(e) if not e then for m in pairs(shieldBadges) do removeShieldBadge(m) end end})
 bindState("espFillTransparency", 0.45, {clampMin=0, clampMax=1, apply=function() for m in pairs(espHighlights) do updateHighlight(m) end end})
 local espFillSlider = makeSlider(espCard, "espFill", function() return math.floor((1 - state.espFillTransparency) * 100) end, function(v) state.espFillTransparency = 1 - v / 100; for m in pairs(espHighlights) do updateHighlight(m) end end, 55, 100)
 configBindings.espFillTransparency = {setUI=function(v) espFillSlider.Set(math.floor((1 - v) * 100)) end}
@@ -1290,7 +1281,6 @@ for _, p in ipairs(Players:GetPlayers()) do connectESPPlayer(p) end
 Players.PlayerAdded:Connect(connectESPPlayer)
 Players.PlayerRemoving:Connect(function(p) if p.Character then removeESP(p.Character) end end)
 
--- === SERVER ===
 local serverCard = section(serverPage, "serverSection")
 local function makeServerBtn(key, cb)
 	local btn = create("TextButton", {Size=UDim2.new(1, 0, 0, 42), BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text=tr(key), TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=12, AutoButtonColor=false}, serverCard)
@@ -1334,7 +1324,6 @@ makeServerBtn("serverHop", function()
 	end)
 end)
 
--- === SETTINGS ===
 local appearance = section(settingsPage, "appearance")
 keyedLabel(appearance, "theme", 20, true)
 local themeGrid = create("Frame", {Size=UDim2.new(1, 0, 0, 0), AutomaticSize=Enum.AutomaticSize.Y, BackgroundTransparency=1}, appearance)
@@ -1438,7 +1427,6 @@ for presetKey, preset in pairs(menuSizePresets) do
 end
 bindState("menuSize", "Medium", {validate=function(v) return menuSizePresets[v] ~= nil end, apply=applyMenuSize})
 
--- === CONFIGS ===
 local function captureConfig()
 	local snap = {}; for k, entry in pairs(configSchema) do if k ~= "freeCam" then snap[k] = entry.get() end end; return snap
 end
@@ -1523,7 +1511,6 @@ if autoLoadEnabled and configs[selectedConfig] then
 	autoSaveToggle.Set(autoSaveEnabled); autoLoadToggle.Set(autoLoadEnabled)
 end
 
--- === TOPBAR LAUNCHER ===
 local launcherGui = create("ScreenGui", {Name="ARTHUB_TopbarGui", ResetOnSpawn=false, IgnoreGuiInset=true, ZIndexBehavior=Enum.ZIndexBehavior.Sibling, DisplayOrder=120}, guiParent)
 local launcher = create("TextButton", {
 	Name="ARTHUB_Launcher", AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.fromOffset(210, 28), Size=UDim2.fromOffset(38, 38),
@@ -1557,7 +1544,6 @@ local function positionTopbarLauncher()
 	clampLauncherToScreen()
 end
 
--- === DRAG (БЕЗ ПОВОРОТА КАМЕРЫ) & БЫСТРАЯ «КАПЕЛЬНАЯ» АНИМАЦИЯ ===
 local animToken = 0
 local isClosingMenu = false
 local hasCustomWindowPos = false
