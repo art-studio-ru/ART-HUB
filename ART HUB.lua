@@ -1,4 +1,4 @@
---[[ ART HUB LocalScript / Executor (Fixed & Hardened) ]]
+--[[ ART HUB LocalScript / Executor (Direct Run, No HttpGet/Loadstring) ]]
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -28,7 +28,7 @@ end
 local guiParent = getGuiParent()
 
 for _, root in ipairs({playerGui, guiParent}) do
-	for _, name in ipairs({"ART HUB", "ArtHUB", "ARTHUB_TopbarGui", "ARTHUB_ShieldESP"}) do
+	for _, name in ipairs({"ART HUB", "ArtHUB", "ARTHUB_TopbarGui", "ARTHUB_ShieldESP", "ARTHUB_ESP_Folder"}) do
 		local oldGui = root:FindFirstChild(name)
 		if oldGui then
 			pcall(function() oldGui:Destroy() end)
