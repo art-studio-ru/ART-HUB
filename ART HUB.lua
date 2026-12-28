@@ -333,17 +333,17 @@ registerTheme(header, function(c) tween(header, 0.2, {BackgroundColor3 = c.panel
 create("TextLabel", {Position=UDim2.fromOffset(22, 0), Size=UDim2.new(0, 220, 1, 0), BackgroundTransparency=1, Text="ART HUB", TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=21, TextXAlignment=Enum.TextXAlignment.Left, ZIndex=27}, header)
 
 local minimize = create("TextButton", {
-	AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, -16, 0.5, 0), Size=UDim2.fromOffset(40, 40),
+	AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, -16, 0.5, 0), Size=UDim2.fromOffset(38, 38),
 	BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text="—", TextColor3=colors.text,
-	Font=Enum.Font.GothamBold, TextSize=18, AutoButtonColor=false, Active=true, ZIndex=60
+	Font=Enum.Font.GothamBold, TextSize=18, AutoButtonColor=false, ZIndex=60
 }, header)
 minimize:SetAttribute("BaseTransparency", 0.1); round(minimize, 10); stroke(minimize, colors.border, 0.55, 1); polishButton(minimize, {pressScale=0.88, hoverAlpha=0.1})
 registerTheme(minimize, function(c) tween(minimize, 0.18, {BackgroundColor3 = c.card}) end)
 
 local pinButton = create("TextButton", {
-	AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, -64, 0.5, 0), Size=UDim2.fromOffset(40, 40),
+	AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, -62, 0.5, 0), Size=UDim2.fromOffset(38, 38),
 	BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text="📌", TextColor3=colors.text,
-	Font=Enum.Font.GothamBold, TextSize=15, AutoButtonColor=false, Active=true, ZIndex=60
+	Font=Enum.Font.GothamBold, TextSize=15, AutoButtonColor=false, ZIndex=60
 }, header)
 pinButton:SetAttribute("BaseTransparency", 0.1); round(pinButton, 10)
 local pinStroke = stroke(pinButton, colors.border, 0.55, 1)
@@ -1465,8 +1465,7 @@ local function applyMenuSize(presetKey)
 	local preset = menuSizePresets[presetKey]
 	local vp = getViewportPx and getViewportPx() or Vector2.new(1280, 720)
 	local fitRatio = math.min((vp.X - 28) / 820, (vp.Y - 40) / 530, 1)
-	local targetScale = math.clamp(preset.scale * math.max(fitRatio, 0.45), 0.4, 1.05)
-	uiScale.Scale = targetScale
+	uiScale.Scale = math.clamp(preset.scale * math.max(fitRatio, 0.45), 0.4, 1.05)
 	refreshSizeButtons()
 	if applyWindowPosition then applyWindowPosition() end
 end
@@ -1577,12 +1576,12 @@ if autoLoadEnabled and configs[selectedConfig] then
 end
 
 -- === TOPBAR LAUNCHER ===
-local launcherGui = create("ScreenGui", {Name="ARTHUB_TopbarGui", ResetOnSpawn=false, IgnoreGuiInset=true, ZIndexBehavior=Enum.ZIndexBehavior.Sibling, DisplayOrder=140}, playerGui)
+local launcherGui = create("ScreenGui", {Name="ARTHUB_TopbarGui", ResetOnSpawn=false, IgnoreGuiInset=true, ZIndexBehavior=Enum.ZIndexBehavior.Sibling, DisplayOrder=120}, playerGui)
 local launcher = create("TextButton", {
-	Name="ARTHUB_Launcher", AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.fromOffset(210, 28), Size=UDim2.fromOffset(40, 40),
-	BackgroundColor3=colors.panel, BackgroundTransparency=0.1, Text="A", TextColor3=colors.text, Font=Enum.Font.GothamBlack, TextSize=16, Visible=false, AutoButtonColor=false, Active=true, ZIndex=145
+	Name="ARTHUB_Launcher", AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.fromOffset(210, 28), Size=UDim2.fromOffset(38, 38),
+	BackgroundColor3=colors.panel, BackgroundTransparency=0.14, Text="A", TextColor3=colors.text, Font=Enum.Font.GothamBlack, TextSize=16, Visible=false, AutoButtonColor=false, ZIndex=125
 }, launcherGui)
-launcher:SetAttribute("BaseTransparency", 0.1); round(launcher, 999, true); polishButton(launcher, {pressScale=0.9, hoverAlpha=0.06})
+launcher:SetAttribute("BaseTransparency", 0.14); round(launcher, 999, true); polishButton(launcher, {pressScale=0.9, hoverAlpha=0.06})
 local launcherStroke = stroke(launcher, colors.border, 0.35, 1.3)
 registerTheme(launcher, function(c) tween(launcher, 0.18, {BackgroundColor3 = c.panel}); tween(launcherStroke, 0.18, {Color = c.border}) end)
 
@@ -1622,7 +1621,7 @@ local function positionTopbarLauncher()
 	local insetMin, insetMax = Vector2.zero, Vector2.zero
 	pcall(function() insetMin, insetMax = GuiService:GetGuiInset() end)
 	local barH = math.max(insetMax.Y - insetMin.Y, 36)
-	local sizePx = math.clamp(barH - 4, 36, 44)
+	local sizePx = math.clamp(barH - 4, 34, 40)
 	launcher.Size = UDim2.fromOffset(sizePx, sizePx)
 	if launcherHasCustomPos then clampLauncherToScreen(); return end
 	local leftEdge = math.max(math.max(insetMin.X + 148, 174), measureTopbarButtonsRightPx() + 10)
@@ -1630,8 +1629,9 @@ local function positionTopbarLauncher()
 	clampLauncherToScreen()
 end
 
--- === DRAG (БЕЗ ПОВОРОТА КАМЕРЫ) & НАДЁЖНОЕ СВОРАЧИВАНИЕ ===
+-- === DRAG (БЕЗ ПОВОРОТА КАМЕРЫ) & СВОРАЧИВАНИЕ ===
 local animToken = 0
+local isClosingMenu = false
 local hasCustomWindowPos = false
 local windowCenterPx = nil
 
@@ -1692,12 +1692,11 @@ local function clearCameraDragLockAll()
 	pcall(function() ContextActionService:UnbindAction("ARTHUB_LockCameraDrag") end)
 end
 
--- Блокируем поворот камеры при взаимодействии внутри меню (не перехватывая клики по кнопкам)
 do
 	local menuTouchActive = false
 	main.InputBegan:Connect(function(input)
 		if not main.Visible then return end
-		if input.UserInputType == Enum.UserInputType.Touch then
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement then
 			if not menuTouchActive then
 				menuTouchActive = true
 				setCameraDragLock(true)
@@ -1754,31 +1753,51 @@ do
 end
 
 local function openMenuDroplet()
+	isClosingMenu = false
 	animToken += 1
-	activeSlider = nil
+	local myToken = animToken
 	launcher.Visible = false
+	activeSlider = nil
 	applyWindowPosition()
-	mainScale.Scale = 0.88
-	main.BackgroundTransparency = 0.7
+	mainScale.Scale = 0.84
+	main.BackgroundTransparency = 0.85
 	main.Visible = true
-	TweenService:Create(mainScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
-	TweenService:Create(main, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 0}):Play()
+	TweenService:Create(mainScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+	local t = TweenService:Create(main, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 0})
+	t:Play()
+	t.Completed:Connect(function()
+		if animToken == myToken then mainScale.Scale = 1; main.BackgroundTransparency = 0 end
+	end)
 end
 
 local function closeMenuDroplet()
-	animToken += 1
+	if not main.Visible or isClosingMenu then return end
+	isClosingMenu = true
 	activeSlider = nil
 	clearCameraDragLockAll()
-	main.Visible = false
-	main.BackgroundTransparency = 0
-	mainScale.Scale = 1
-	positionTopbarLauncher()
-	launcher.Visible = true
-	local ls = launcher:FindFirstChildOfClass("UIScale")
-	if ls then
-		ls.Scale = 0.75
-		TweenService:Create(ls, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+	animToken += 1
+	local myToken = animToken
+
+	local function finishClose()
+		if animToken ~= myToken then return end
+		main.Visible = false
+		main.BackgroundTransparency = 0
+		mainScale.Scale = 1
+		isClosingMenu = false
+		pcall(positionTopbarLauncher)
+		launcher.Visible = true
+		local ls = launcher:FindFirstChildOfClass("UIScale")
+		if ls then
+			ls.Scale = 0.72
+			TweenService:Create(ls, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+		end
 	end
+
+	TweenService:Create(mainScale, TweenInfo.new(0.14, Enum.EasingStyle.Expo, Enum.EasingDirection.In), {Scale = 0.86}):Play()
+	local t = TweenService:Create(main, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {BackgroundTransparency = 1})
+	t:Play()
+	t.Completed:Connect(finishClose)
+	task.delay(0.22, finishClose)
 end
 
 do
@@ -1821,21 +1840,8 @@ do
 	end)
 end
 
--- Гарантированное сворачивание по кнопке — на любых устройствах
-local lastMinimizeClick = 0
-local function handleMinimize()
-	local now = os.clock()
-	if now - lastMinimizeClick < 0.08 then return end
-	lastMinimizeClick = now
-	closeMenuDroplet()
-end
-minimize.MouseButton1Click:Connect(handleMinimize)
-minimize.Activated:Connect(handleMinimize)
-minimize.InputBegan:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-		handleMinimize()
-	end
-end)
+minimize.MouseButton1Click:Connect(closeMenuDroplet)
+minimize.Activated:Connect(closeMenuDroplet)
 
 player.CharacterAdded:Connect(function(char)
 	stopActiveFling(true); stopFlight(); stopNoClip(); stopInfJump(); stopFreeCam()
@@ -1858,15 +1864,15 @@ end
 switchPage("Player")
 updateTheme(); refreshLanguage(); syncPaletteUI(true); applyCornerRadius(state.cornerRadius); applyMenuSize(state.menuSize); applyFOV(state.fov); fitViewport()
 refreshSpectateList()
-mainScale.Scale = 0.88; main.BackgroundTransparency = 0.7
-TweenService:Create(mainScale, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+mainScale.Scale = 0.86; main.BackgroundTransparency = 0.85
+TweenService:Create(mainScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
 TweenService:Create(main, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 0}):Play()
 if workspace.CurrentCamera then workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitViewport) end
 pcall(function() GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(positionTopbarLauncher) end)
 task.spawn(function()
 	while gui and gui.Parent do
 		task.wait(1.5)
-		if launcher and launcher.Visible then positionTopbarLauncher() end
+		if launcher and launcher.Visible then pcall(positionTopbarLauncher) end
 	end
 end)
 
