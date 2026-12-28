@@ -9,7 +9,8 @@ local GuiService = game:GetService("GuiService")
 
 local VirtualUser
 pcall(function()
-	VirtualUser = (cloneref and cloneref(game:GetService("VirtualUser"))) or game:GetService("VirtualUser")
+	local svc = game:GetService("VirtualUser")
+	VirtualUser = (type(cloneref) == "function" and select(2, pcall(cloneref, svc))) or svc
 end)
 
 local player = Players.LocalPlayer
@@ -17,9 +18,9 @@ if not player then return end
 local playerGui = player:WaitForChild("PlayerGui")
 
 local function getGuiParent()
-	if gethui then
+	if type(gethui) == "function" then
 		local ok, hui = pcall(gethui)
-		if ok and hui then return hui end
+		if ok and typeof(hui) == "Instance" then return hui end
 	end
 	return playerGui
 end
@@ -54,7 +55,9 @@ end
 
 local function create(class, props, parent)
 	local obj = Instance.new(class)
-	for k, v in pairs(props or {}) do obj[k] = v end
+	for k, v in pairs(props or {}) do
+		pcall(function() obj[k] = v end)
+	end
 	if parent then obj.Parent = parent end
 	return obj
 end
@@ -112,6 +115,30 @@ end
 local CONFIG_FOLDER = "ART HUB"
 local CONFIG_FILE = CONFIG_FOLDER .. "/configs.json"
 local hasFS = type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"
+
+local function safeIsFile(path)
+	if not hasFS then return false end
+	local ok, res = pcall(isfile, path)
+	return ok and res == true
+end
+
+local function safeReadFile(path)
+	if not hasFS then return nil end
+	local ok, res = pcall(readfile, path)
+	if ok and type(res) == "string" then return res end
+	return nil
+end
+
+local function safeWriteFile(path, content)
+	if not hasFS then return false end
+	if type(isfolder) == "function" and type(makefolder) == "function" then
+		pcall(function()
+			if not isfolder(CONFIG_FOLDER) then makefolder(CONFIG_FOLDER) end
+		end)
+	end
+	local ok = pcall(writefile, path, content)
+	return ok == true
+end
 
 local translations = {
 	English = {
@@ -256,7 +283,6 @@ round(header, 16)
 registerTheme(header, function(c) tween(header, 0.2, {BackgroundColor3 = c.panel}) end)
 create("TextLabel", {Position=UDim2.fromOffset(22, 0), Size=UDim2.new(0, 220, 1, 0), BackgroundTransparency=1, Text="ART HUB", TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=21, TextXAlignment=Enum.TextXAlignment.Left, ZIndex=27}, header)
 
--- Правый верхний блок: 1) булавка, 2) полоска свернуть, 3) крестик (геометрический, без пустого бокса)
 local closeBtn = create("TextButton", {AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, -16, 0.5, 0), Size=UDim2.fromOffset(36, 36), BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text="", AutoButtonColor=false, ZIndex=40}, header)
 closeBtn:SetAttribute("BaseTransparency", 0.1); round(closeBtn, 10); stroke(closeBtn, colors.border, 0.55, 1); polishButton(closeBtn, {pressScale=0.88, hoverAlpha=0.1})
 registerTheme(closeBtn, function(c) tween(closeBtn, 0.18, {BackgroundColor3 = c.card}) end)
@@ -904,7 +930,6 @@ do
 	bindState("menuSize", "Medium", {validate=function(v) return menuSizePresets[v] ~= nil end, apply=applyMenuSize})
 end
 
--- Надёжная система конфигов
 local loadedAutoSave, loadedAutoLoad = true, true
 do
 	local function capture()
@@ -921,36 +946,32 @@ do
 	local sel = "Default"
 	local function saveDisk()
 		if not hasFS then return end
-		pcall(function()
-			if type(isfolder)=="function" and type(makefolder)=="function" and not isfolder(CONFIG_FOLDER) then makefolder(CONFIG_FOLDER) end
-			local payload = {
+		local ok, encoded = pcall(function()
+			return HttpService:JSONEncode({
 				version = 2,
 				selectedConfig = sel,
 				autoSaveEnabled = loadedAutoSave,
 				autoLoadEnabled = loadedAutoLoad,
 				configs = configs
-			}
-			writefile(CONFIG_FILE, HttpService:JSONEncode(payload))
+			})
 		end)
+		if ok and type(encoded) == "string" then safeWriteFile(CONFIG_FILE, encoded) end
 	end
-	if hasFS then
-		pcall(function()
-			if not isfile(CONFIG_FILE) then return end
-			local raw = readfile(CONFIG_FILE)
-			if type(raw) ~= "string" or #raw == 0 then return end
-			local d = HttpService:JSONDecode(raw)
-			if type(d) == "table" then
+	if safeIsFile(CONFIG_FILE) then
+		local raw = safeReadFile(CONFIG_FILE)
+		if raw and #raw > 0 then
+			local ok, d = pcall(function() return HttpService:JSONDecode(raw) end)
+			if ok and type(d) == "table" then
 				if type(d.configs) == "table" and next(d.configs) ~= nil then configs = d.configs end
 				if type(configs.Default) ~= "table" then configs.Default = capture() end
 				if type(d.selectedConfig) == "string" and type(configs[d.selectedConfig]) == "table" then sel = d.selectedConfig end
 				if type(d.autoSaveEnabled) == "boolean" then loadedAutoSave = d.autoSaveEnabled end
 				if type(d.autoLoadEnabled) == "boolean" then loadedAutoLoad = d.autoLoadEnabled end
 			end
-		end)
+		end
 	end
 	triggerAutoSave = function()
 		if isDestroyed or not loadedAutoSave then return end
-		if type(configs[sel]) ~= "table" then configs[sel] = {} end
 		configs[sel] = capture()
 		saveDisk()
 	end
@@ -1052,7 +1073,6 @@ local function setCamLock(locked)
 	else lockDepth = math.max(0, lockDepth - 1); if lockDepth == 0 then pcall(function() ContextActionService:UnbindAction("ARTHUB_LockCameraDrag") end) end end
 end
 
--- Табличка подтверждения удаления скрипта
 local confirmGui = create("ScreenGui", {Name="ARTHUB_ConfirmGui", ResetOnSpawn=false, IgnoreGuiInset=true, DisplayOrder=200, Enabled=false}, guiParent)
 local confirmBackdrop = create("Frame", {Size=UDim2.fromScale(1, 1), BackgroundColor3=Color3.new(0, 0, 0), BackgroundTransparency=0.45, BorderSizePixel=0, Active=true}, confirmGui)
 local confirmBox = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.fromScale(0.5, 0.5), Size=UDim2.fromOffset(360, 176), BackgroundColor3=colors.panel, BorderSizePixel=0}, confirmBackdrop)
