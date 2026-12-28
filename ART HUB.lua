@@ -6,6 +6,7 @@ LocalScript / Executor
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local ContextActionService = game:GetService("ContextActionService")
 local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
 local TeleportService = game:GetService("TeleportService")
@@ -311,7 +312,7 @@ local mainScale = create("UIScale", {Scale=1}, main)
 local mainStroke = stroke(main, colors.border, 0.45, 1.2)
 registerTheme(main, function(c) tween(main, 0.24, {BackgroundColor3 = c.bg}); tween(mainStroke, 0.24, {Color = c.border}) end)
 
-local header = create("Frame", {Name="Header", Size=UDim2.new(1, 0, 0, 60), BackgroundColor3=colors.panel, BorderSizePixel=0, ZIndex=25}, main)
+local header = create("Frame", {Name="Header", Size=UDim2.new(1, 0, 0, 60), BackgroundColor3=colors.panel, BorderSizePixel=0, Active=true, ZIndex=25}, main)
 round(header, 16)
 create("Frame", {AnchorPoint=Vector2.new(0, 1), Position=UDim2.new(0, 0, 1, 0), Size=UDim2.new(1, 0, 0, 1), BackgroundColor3=colors.border, BackgroundTransparency=0.65, BorderSizePixel=0, ZIndex=26}, header)
 registerTheme(header, function(c) tween(header, 0.24, {BackgroundColor3 = c.panel}) end)
@@ -321,16 +322,15 @@ create("TextLabel", {Position=UDim2.fromOffset(22, 0), Size=UDim2.new(0, 220, 1,
 local minimize = create("TextButton", {
 	AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, -16, 0.5, 0), Size=UDim2.fromOffset(36, 36),
 	BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text="—", TextColor3=colors.text,
-	Font=Enum.Font.GothamBold, TextSize=18, AutoButtonColor=false, ZIndex=27
+	Font=Enum.Font.GothamBold, TextSize=18, AutoButtonColor=false, ZIndex=28
 }, header)
 minimize:SetAttribute("BaseTransparency", 0.1); round(minimize, 10); stroke(minimize, colors.border, 0.55, 1); polishButton(minimize, {pressScale=0.88, hoverAlpha=0.1})
 registerTheme(minimize, function(c) tween(minimize, 0.22, {BackgroundColor3 = c.card}) end)
 
--- Кнопка фиксации меню слева от палочки сворачивания
 local pinButton = create("TextButton", {
 	AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, -60, 0.5, 0), Size=UDim2.fromOffset(36, 36),
 	BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text="📌", TextColor3=colors.text,
-	Font=Enum.Font.GothamBold, TextSize=15, AutoButtonColor=false, ZIndex=27
+	Font=Enum.Font.GothamBold, TextSize=15, AutoButtonColor=false, ZIndex=28
 }, header)
 pinButton:SetAttribute("BaseTransparency", 0.1); round(pinButton, 10)
 local pinStroke = stroke(pinButton, colors.border, 0.55, 1)
@@ -1102,9 +1102,9 @@ local espOutlineSlider = makeSlider(espCard, "espOutline", function() return mat
 configBindings.espOutlineTransparency = {setUI=function(v) espOutlineSlider.Set(math.floor((1 - v) * 100)) end}
 
 keyedLabel(espCard, "espPalette", 20, true).TextColor3 = colors.muted
-local paletteBox = create("Frame", {Size=UDim2.new(1, 0, 0, 66), BackgroundColor3=colors.card, BorderSizePixel=0, ClipsDescendants=true}, espCard)
+local paletteBox = create("Frame", {Size=UDim2.new(1, 0, 0, 66), BackgroundColor3=colors.card, BorderSizePixel=0, ClipsDescendants=false}, espCard)
 round(paletteBox, 10); stroke(paletteBox, colors.border, 0.7, 1); registerTheme(paletteBox, function(c) paletteBox.BackgroundColor3 = c.card end)
-create("UIPadding", {PaddingTop=UDim.new(0, 10), PaddingBottom=UDim.new(0, 10), PaddingLeft=UDim.new(0, 12), PaddingRight=UDim.new(0, 12)}, paletteBox)
+create("UIPadding", {PaddingTop=UDim.new(0, 10), PaddingBottom=UDim.new(0, 10), PaddingLeft=UDim.new(0, 12), PaddingRight=UDim.new(0, 14)}, paletteBox)
 create("UIListLayout", {FillDirection=Enum.FillDirection.Horizontal, VerticalAlignment=Enum.VerticalAlignment.Center, Padding=UDim.new(0, 12)}, paletteBox)
 local swatch = create("Frame", {Size=UDim2.fromOffset(44, 44), BackgroundColor3=state.espColor, BorderSizePixel=0, LayoutOrder=1}, paletteBox)
 round(swatch, 9); stroke(swatch, Color3.new(1,1,1), 0.55, 1)
@@ -1119,13 +1119,13 @@ create("UIGradient", {Color=ColorSequence.new({
 	ColorSequenceKeypoint.new(0.67, Color3.fromHSV(0.67,1,1)), ColorSequenceKeypoint.new(0.83, Color3.fromHSV(0.83,1,1)),
 	ColorSequenceKeypoint.new(1, Color3.fromHSV(1,1,1))
 })}, hueBar)
-local hueKnob = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(state.espHue, 0, 0.5, 0), Size=UDim2.fromOffset(10, 18), BackgroundColor3=Color3.new(1,1,1), BorderSizePixel=0}, hueBar)
+local hueKnob = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(state.espHue, 0, 0.5, 0), Size=UDim2.fromOffset(10, 18), BackgroundColor3=Color3.new(1,1,1), BorderSizePixel=0, ZIndex=3}, hueBar)
 round(hueKnob, 4)
 
 local satBar = create("Frame", {Size=UDim2.new(1, 0, 0, 14), BackgroundColor3=Color3.new(1,1,1), BorderSizePixel=0}, barsHolder)
 round(satBar, 6)
 local satGrad = create("UIGradient", {Color=ColorSequence.new(Color3.new(1,1,1), Color3.fromHSV(state.espHue, 1, 1))}, satBar)
-local satKnob = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(state.espSat, 0, 0.5, 0), Size=UDim2.fromOffset(10, 18), BackgroundColor3=Color3.new(1,1,1), BorderSizePixel=0}, satBar)
+local satKnob = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(state.espSat, 0, 0.5, 0), Size=UDim2.fromOffset(10, 18), BackgroundColor3=Color3.new(1,1,1), BorderSizePixel=0, ZIndex=3}, satBar)
 round(satKnob, 4)
 
 local lastPaletteSync = 0
@@ -1133,10 +1133,12 @@ local function syncPaletteUI(force)
 	local now = os.clock()
 	if not force and now - lastPaletteSync < 0.03 then return end
 	lastPaletteSync = now
+	state.espHue = math.clamp(state.espHue, 0, 1)
+	state.espSat = math.clamp(state.espSat, 0, 1)
 	state.espColor = Color3.fromHSV(state.espHue, state.espSat, state.espVal)
 	swatch.BackgroundColor3 = state.espColor
-	hueKnob.Position = UDim2.new(math.clamp(state.espHue, 0.03, 0.97), 0, 0.5, 0)
-	satKnob.Position = UDim2.new(math.clamp(state.espSat, 0.03, 0.97), 0, 0.5, 0)
+	hueKnob.Position = UDim2.new(state.espHue, 0, 0.5, 0)
+	satKnob.Position = UDim2.new(state.espSat, 0, 0.5, 0)
 	satGrad.Color = ColorSequence.new(Color3.new(1,1,1), Color3.fromHSV(state.espHue, 1, 1))
 	for m in pairs(espHighlights) do updateHighlight(m) end
 end
@@ -1427,8 +1429,8 @@ local function positionTopbarLauncher()
 	clampLauncherToScreen()
 end
 
--- === DRAG & ПЛАВНОЕ СВОРАЧИВАНИЕ ===
-local isAnimatingMenu = false
+-- === DRAG (БЕЗ ПОВОРОТА КАМЕРЫ) & ЦЕНТРАЛЬНАЯ АНИМАЦИЯ ===
+local animToken = 0
 local hasCustomWindowPos = false
 local windowCenterPx = nil
 
@@ -1459,18 +1461,21 @@ local function applyWindowPosition()
 	main.Position = UDim2.fromOffset(center.X / s, center.Y / s)
 end
 
-local function setDescendantTransparency(alpha)
-	for _, d in ipairs(main:GetDescendants()) do
-		if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
-			local base = d:GetAttribute("BaseTextT"); if type(base) ~= "number" then base = d.TextTransparency; d:SetAttribute("BaseTextT", base) end
-			d.TextTransparency = math.clamp(base + alpha * (1 - base), 0, 1)
-		elseif d:IsA("ImageLabel") or d:IsA("ImageButton") then
-			local base = d:GetAttribute("BaseImgT"); if type(base) ~= "number" then base = d.ImageTransparency; d:SetAttribute("BaseImgT", base) end
-			d.ImageTransparency = math.clamp(base + alpha * (1 - base), 0, 1)
-		elseif d:IsA("UIStroke") then
-			local base = d:GetAttribute("BaseStrokeT"); if type(base) ~= "number" then base = d.Transparency; d:SetAttribute("BaseStrokeT", base) end
-			d.Transparency = math.clamp(base + alpha * (1 - base), 0, 1)
-		end
+local function setCameraDragLock(locked)
+	local actionName = "ARTHUB_LockCameraDrag"
+	if locked then
+		pcall(function()
+			ContextActionService:BindActionAtPriority(
+				actionName,
+				function() return Enum.ContextActionResult.Sink end,
+				false,
+				Enum.ContextActionPriority.High.Value + 500,
+				Enum.UserInputType.Touch,
+				Enum.UserInputType.MouseMovement
+			)
+		end)
+	else
+		pcall(function() ContextActionService:UnbindAction(actionName) end)
 	end
 end
 
@@ -1481,19 +1486,20 @@ pinButton.MouseButton1Click:Connect(function()
 	triggerAutoSave()
 end)
 
--- Плавное перетаскивание главного окна за шапку (с учётом фиксации)
 do
-	local dragging, dragStartPos, dragStartCenter = false, Vector2.zero, Vector2.zero
+	local dragging, dragInput, dragStartPos, dragStartCenter = false, nil, Vector2.zero, Vector2.zero
 	header.InputBegan:Connect(function(input)
-		if isAnimatingMenu or state.windowPinned then return end
+		if state.windowPinned then return end
 		if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
 			dragging = true
+			dragInput = input
 			dragStartPos = Vector2.new(input.Position.X, input.Position.Y)
 			dragStartCenter = hasCustomWindowPos and windowCenterPx or getDefaultWindowCenter()
+			setCameraDragLock(true)
 		end
 	end)
 	UserInputService.InputChanged:Connect(function(input)
-		if not dragging or state.windowPinned then return end
+		if not dragging or state.windowPinned or input ~= dragInput then return end
 		if input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch then
 			hasCustomWindowPos = true
 			windowCenterPx = clampWindowCenter(dragStartCenter + (Vector2.new(input.Position.X, input.Position.Y) - dragStartPos))
@@ -1501,19 +1507,57 @@ do
 		end
 	end)
 	UserInputService.InputEnded:Connect(function(input)
-		if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
-			dragging = false
+		if input == dragInput or input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+			if dragging then
+				dragging = false
+				dragInput = nil
+				setCameraDragLock(false)
+			end
 		end
 	end)
 end
 
--- Кнопка A: зажатие переключает подвижность, короткий клик плавно открывает меню из кнопки
+local function openMenuSmooth()
+	animToken += 1
+	local myToken = animToken
+	launcher.Visible = false
+	applyWindowPosition()
+	mainScale.Scale = 0
+	main.BackgroundTransparency = 1
+	main.Visible = true
+	tween(mainScale, 0.34, {Scale = 1}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	local t = tween(main, 0.28, {BackgroundTransparency = 0}, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+	if t then
+		t.Completed:Connect(function()
+			if animToken == myToken then mainScale.Scale = 1; main.BackgroundTransparency = 0 end
+		end)
+	end
+end
+
+local function closeMenuSmooth()
+	if not main.Visible then return end
+	setCameraDragLock(false)
+	animToken += 1
+	local myToken = animToken
+	tween(mainScale, 0.28, {Scale = 0}, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+	local t = tween(main, 0.24, {BackgroundTransparency = 1}, Enum.EasingStyle.Sine, Enum.EasingDirection.In)
+	local function finish()
+		if animToken ~= myToken then return end
+		main.Visible = false
+		main.BackgroundTransparency = 0
+		mainScale.Scale = 1
+		positionTopbarLauncher()
+		launcher.Visible = true
+	end
+	if t then t.Completed:Connect(finish) else finish() end
+end
+
 do
 	local activeInput, pressOrigin, dragOriginPx = nil, Vector2.zero, Vector2.zero
 	local movedEnough, holdToken, holdToggledThisPress = false, 0, false
 
 	launcher.InputBegan:Connect(function(input)
-		if isAnimatingMenu or (input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch) then return end
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
 		activeInput = input
 		pressOrigin = Vector2.new(input.Position.X, input.Position.Y)
 		dragOriginPx = launcherPosPx
@@ -1543,80 +1587,12 @@ do
 		if not activeInput or input ~= activeInput then return end
 		local wasDrag, wasHoldToggle = movedEnough, holdToggledThisPress
 		activeInput = nil; holdToken += 1
-		if wasDrag or wasHoldToggle or isAnimatingMenu then return end
-
-		isAnimatingMenu = true
-		positionTopbarLauncher()
-		local s = math.max(uiScale.Scale, 0.01)
-		local targetCenter = hasCustomWindowPos and clampWindowCenter(windowCenterPx) or getDefaultWindowCenter()
-		local startPos = UDim2.fromOffset(launcherPosPx.X / s, launcherPosPx.Y / s)
-		local endPos = UDim2.fromOffset(targetCenter.X / s, targetCenter.Y / s)
-
-		launcher.Visible = false
-		main.Position = startPos
-		main.BackgroundTransparency = 0.85
-		mainScale.Scale = 0.08
-		setDescendantTransparency(1)
-		main.Visible = true
-
-		local alphaProxy = Instance.new("NumberValue")
-		alphaProxy.Value = 1
-		local fadeTween = TweenService:Create(alphaProxy, TweenInfo.new(0.28, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {Value = 0})
-		local fadeConn = fadeTween:GetPropertyChangedSignal("Value"):Connect(function()
-			setDescendantTransparency(alphaProxy.Value)
-		end)
-		fadeTween:Play()
-
-		tween(main, 0.42, {Position = endPos, BackgroundTransparency = 0}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-		local openScale = tween(mainScale, 0.42, {Scale = 1}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-
-		local function done()
-			fadeConn:Disconnect()
-			alphaProxy:Destroy()
-			setDescendantTransparency(0)
-			applyWindowPosition()
-			isAnimatingMenu = false
-		end
-		if openScale then openScale.Completed:Connect(done) else done() end
+		if wasDrag or wasHoldToggle then return end
+		openMenuSmooth()
 	end)
 end
 
--- Плавное сворачивание прямо в кнопку A единым движением
-minimize.MouseButton1Click:Connect(function()
-	if isAnimatingMenu or not main.Visible then return end
-	isAnimatingMenu = true
-	positionTopbarLauncher()
-
-	local s = math.max(uiScale.Scale, 0.01)
-	local targetPos = UDim2.fromOffset(launcherPosPx.X / s, launcherPosPx.Y / s)
-
-	local alphaProxy = Instance.new("NumberValue")
-	alphaProxy.Value = 0
-	local fadeTween = TweenService:Create(alphaProxy, TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {Value = 1})
-	local fadeConn = fadeTween:GetPropertyChangedSignal("Value"):Connect(function()
-		setDescendantTransparency(alphaProxy.Value)
-	end)
-	fadeTween:Play()
-
-	tween(main, 0.4, {Position = targetPos, BackgroundTransparency = 0.9}, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-	local closeScale = tween(mainScale, 0.4, {Scale = 0.08}, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-
-	local function finish()
-		fadeConn:Disconnect()
-		alphaProxy:Destroy()
-		main.Visible = false
-		main.BackgroundTransparency = 0
-		mainScale.Scale = 1
-		setDescendantTransparency(0)
-		applyWindowPosition()
-		positionTopbarLauncher()
-		launcher.Visible = true
-		local ls = launcher:FindFirstChildOfClass("UIScale")
-		if ls then ls.Scale = 0.65; tween(ls, 0.24, {Scale = 1}, Enum.EasingStyle.Quint) end
-		isAnimatingMenu = false
-	end
-	if closeScale then closeScale.Completed:Connect(finish) else finish() end
-end)
+minimize.MouseButton1Click:Connect(closeMenuSmooth)
 
 player.CharacterAdded:Connect(function(char)
 	stopActiveFling(true); stopFlight(); stopNoClip(); stopInfJump(); stopFreeCam()
@@ -1639,6 +1615,9 @@ end
 switchPage("Player")
 updateTheme(); refreshLanguage(); syncPaletteUI(true); applyCornerRadius(state.cornerRadius); applyFOV(state.fov); fitViewport()
 refreshSpectateList()
+mainScale.Scale = 0; main.BackgroundTransparency = 1
+tween(mainScale, 0.34, {Scale = 1}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+tween(main, 0.28, {BackgroundTransparency = 0}, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 if workspace.CurrentCamera then workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitViewport) end
 pcall(function() GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(positionTopbarLauncher) end)
 task.spawn(function()
