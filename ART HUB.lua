@@ -18,14 +18,12 @@ pcall(function()
 	VirtualUser = (cloneref and cloneref(game:GetService("VirtualUser"))) or game:GetService("VirtualUser")
 end)
 
-local player = Players.LocalPlayer or Players.PlayerAdded:Wait()
-local playerGui = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 15)
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
 
 for _, name in ipairs({"ART HUB", "ArtHUB", "ARTHUB_TopbarGui", "ARTHUB_ShieldESP"}) do
-	pcall(function()
-		local oldGui = playerGui and playerGui:FindFirstChild(name)
-		if oldGui then oldGui:Destroy() end
-	end)
+	local oldGui = playerGui:FindFirstChild(name)
+	if oldGui then oldGui:Destroy() end
 end
 
 local function create(class, props, parent)
@@ -131,7 +129,7 @@ local translations = {
 		notifServerHop="Searching for another server...",
 		notifServerHopFail="Could not hop server in this environment",
 		appearance="APPEARANCE", theme="Theme", language="Language",
-		cornerRadius="Corner radius", menuScale="Menu scale (%)",
+		cornerRadius="Corner radius",
 		on="ON", off="OFF", reset="RESET", interface="INTERFACE",
 		espEnabled="Enable ESP", espPlayers="Players", espNPCs="NPCs",
 		espShield="Shield & timer badge",
@@ -179,7 +177,7 @@ local translations = {
 		notifServerHop="Ищем другой сервер...",
 		notifServerHopFail="Не удалось сменить сервер в этом плейсе",
 		appearance="ОФОРМЛЕНИЕ", theme="Тема", language="Язык",
-		cornerRadius="Закругление углов", menuScale="Размер меню (%)",
+		cornerRadius="Закругление углов",
 		on="ВКЛ", off="ВЫКЛ", reset="СБРОС", interface="ИНТЕРФЕЙС",
 		espEnabled="Включить ESP", espPlayers="Игроки", espNPCs="NPC",
 		espShield="Щит и таймер",
@@ -201,7 +199,6 @@ local translations = {
 
 local state = {
 	language="Russian", theme="Electric", cornerRadius=12,
-	menuScale=UserInputService.TouchEnabled and 82 or 100,
 	windowPinned=false,
 	speed=16, jump=50, flySpeed=80, flying=false, noclip=false,
 	infJump=false, infJumpMode="Tap", antiAfk=false,
@@ -252,7 +249,7 @@ local gui = create("ScreenGui", {
 	Name="ART HUB", ResetOnSpawn=false, IgnoreGuiInset=true,
 	ZIndexBehavior=Enum.ZIndexBehavior.Sibling, DisplayOrder=80
 }, playerGui)
-local uiScale = create("UIScale", {Scale=state.menuScale / 100}, gui)
+local uiScale = create("UIScale", {Scale=0.82}, gui)
 
 -- === УВЕДОМЛЕНИЯ ===
 local notifHolder = create("Frame", {
@@ -329,15 +326,15 @@ create("TextLabel", {Position=UDim2.fromOffset(22, 0), Size=UDim2.new(0, 220, 1,
 local minimize = create("TextButton", {
 	AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, -16, 0.5, 0), Size=UDim2.fromOffset(36, 36),
 	BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text="—", TextColor3=colors.text,
-	Font=Enum.Font.GothamBold, TextSize=18, AutoButtonColor=false, ZIndex=35
+	Font=Enum.Font.GothamBold, TextSize=18, AutoButtonColor=false, ZIndex=28
 }, header)
-minimize:SetAttribute("BaseTransparency", 0.1); round(minimize, 10); stroke(minimize, colors.border, 0.55, 1)
+minimize:SetAttribute("BaseTransparency", 0.1); round(minimize, 10); stroke(minimize, colors.border, 0.55, 1); polishButton(minimize, {pressScale=0.88, hoverAlpha=0.1})
 registerTheme(minimize, function(c) tween(minimize, 0.18, {BackgroundColor3 = c.card}) end)
 
 local pinButton = create("TextButton", {
 	AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, -60, 0.5, 0), Size=UDim2.fromOffset(36, 36),
 	BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text="📌", TextColor3=colors.text,
-	Font=Enum.Font.GothamBold, TextSize=15, AutoButtonColor=false, ZIndex=35
+	Font=Enum.Font.GothamBold, TextSize=15, AutoButtonColor=false, ZIndex=28
 }, header)
 pinButton:SetAttribute("BaseTransparency", 0.1); round(pinButton, 10)
 local pinStroke = stroke(pinButton, colors.border, 0.55, 1)
@@ -658,12 +655,11 @@ local noclipConnection, oldCollision = nil, {}
 local function stopNoClip()
 	if noclipConnection then noclipConnection:Disconnect(); noclipConnection = nil end
 	for part, orig in pairs(oldCollision) do if part.Parent then part.CanCollide = orig end end
-	table.clear(oldCollision)
+	table.clear(oldCollision); state.noclip = false
 end
 local function startNoClip()
-	stopNoClip()
+	stopNoClip(); state.noclip = true
 	noclipConnection = RunService.Stepped:Connect(function()
-		if not state.noclip then return end
 		local char = player.Character; if not char then return end
 		for _, part in ipairs(char:GetDescendants()) do
 			if part:IsA("BasePart") then
@@ -673,9 +669,7 @@ local function startNoClip()
 		end
 	end)
 end
-bindToggle(abilities, "noclip", {default=false, onChange=function(enabled)
-	if enabled then startNoClip() else stopNoClip() end
-end})
+local noclipToggle = makeToggle(abilities, "noclip", function(enabled) if enabled then startNoClip() else stopNoClip() end end)
 
 local infJumpConn, infJumpHoldConn, lastJumpTime, jumpHeld = nil, nil, 0, false
 local function stopInfJump()
@@ -702,7 +696,7 @@ end
 UserInputService.InputEnded:Connect(function(input)
 	if input.KeyCode == Enum.KeyCode.Space or input.UserInputType == Enum.UserInputType.Touch then jumpHeld = false end
 end)
-bindToggle(abilities, "infJump", {default=false, onChange=function(e) if e then startInfJump() else stopInfJump() end end})
+local infJumpToggle = bindToggle(abilities, "infJump", {default=false, onChange=function(e) if e then startInfJump() else stopInfJump() end end})
 
 local modeRow = create("Frame", {Size=UDim2.new(1, 0, 0, 36), BackgroundTransparency=1}, abilities)
 keyedLabel(modeRow, "infJumpMode", 36, false)
@@ -766,31 +760,26 @@ local function startFreeCam()
 	freeCamTouchConn = UserInputService.TouchMoved:Connect(function(touch, gameProcessed)
 		if not state.freeCam then return end
 		local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-		if gameProcessed or (touch.Position.X < vp.X * 0.42 and touch.Position.Y > vp.Y * 0.45) then return end
+		if gameProcessed and (touch.Position.X < vp.X * 0.42 and touch.Position.Y > vp.Y * 0.45) then return end
 		local d = touch.Delta
-		if d.Magnitude > 55 then return end
-		freeCamYaw -= d.X * 0.0045
-		freeCamPitch = math.clamp(freeCamPitch - d.Y * 0.0045, -1.25, 1.25)
+		freeCamYaw -= d.X * 0.0055; freeCamPitch = math.clamp(freeCamPitch - d.Y * 0.0055, -1.35, 1.35)
 	end)
 
-	local lastMousePos, hasMouseBaseline = Vector2.zero, false
-	pcall(function() lastMousePos = UserInputService:GetMouseLocation() end)
+	local lastMousePos, hasMouseBaseline = UserInputService:GetMouseLocation(), false
 	freeCamConn = RunService.RenderStepped:Connect(function(dt)
 		if not state.freeCam then stopFreeCam(); return end
 		local camera = workspace.CurrentCamera; if not camera then return end
 		camera.CameraType = Enum.CameraType.Scriptable; camera.FieldOfView = state.fov
 		if not UserInputService.TouchEnabled or UserInputService.MouseEnabled then
-			local delta = Vector2.zero
-			pcall(function() delta = UserInputService:GetMouseDelta() end)
+			local delta = UserInputService:GetMouseDelta()
 			local locked = UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter or UserInputService.MouseBehavior == Enum.MouseBehavior.LockCurrentPosition
 			if locked or UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
-				freeCamYaw -= delta.X * 0.004; freeCamPitch = math.clamp(freeCamPitch - delta.Y * 0.004, -1.25, 1.25); hasMouseBaseline = false
+				freeCamYaw -= delta.X * 0.004; freeCamPitch = math.clamp(freeCamPitch - delta.Y * 0.004, -1.35, 1.35); hasMouseBaseline = false
 			else
-				local mousePos = lastMousePos
-				pcall(function() mousePos = UserInputService:GetMouseLocation() end)
+				local mousePos = UserInputService:GetMouseLocation()
 				if hasMouseBaseline and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
 					local d = mousePos - lastMousePos
-					freeCamYaw -= d.X * 0.0045; freeCamPitch = math.clamp(freeCamPitch - d.Y * 0.0045, -1.25, 1.25)
+					freeCamYaw -= d.X * 0.0045; freeCamPitch = math.clamp(freeCamPitch - d.Y * 0.0045, -1.35, 1.35)
 				end
 				lastMousePos = mousePos; hasMouseBaseline = true
 			end
@@ -1094,14 +1083,18 @@ local function getShieldInfo(model)
 			tracker = {startClock = now, duration = nil}
 			for _, attrName in ipairs({"ShieldTime", "ForceFieldTime", "ShieldDuration", "InvincibilityTime", "ProtectionTime"}) do
 				local v = model:GetAttribute(attrName)
-				if type(v) == "number" and v > 0 then tracker.duration = v; break end
+				if type(v) == "number" and v > 0 then
+					tracker.duration = v
+					break
+				end
 			end
 			if not tracker.duration then
 				for _, child in ipairs(model:GetDescendants()) do
 					if child:IsA("NumberValue") or child:IsA("IntValue") then
 						local n = child.Name:lower()
 						if (n:find("shield") or n:find("forcefield") or n:find("invinc")) and child.Value > 0 and child.Value <= 120 then
-							tracker.duration = child.Value; break
+							tracker.duration = child.Value
+							break
 						end
 					end
 				end
@@ -1130,12 +1123,34 @@ local function ensureShieldBadge(model)
 	bb.MaxDistance = 240
 	bb.Parent = shieldGui
 
-	local pill = create("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = colors.panel, BackgroundTransparency = 0.14, BorderSizePixel = 0}, bb)
+	local pill = create("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = colors.panel,
+		BackgroundTransparency = 0.14,
+		BorderSizePixel = 0
+	}, bb)
 	round(pill, 999, true)
 	local pStroke = stroke(pill, colors.accent, 0.25, 1.3)
-	local dot = create("Frame", {AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 8, 0.5, 0), Size = UDim2.fromOffset(8, 8), BackgroundColor3 = colors.accent, BorderSizePixel = 0}, pill)
+
+	local dot = create("Frame", {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 8, 0.5, 0),
+		Size = UDim2.fromOffset(8, 8),
+		BackgroundColor3 = colors.accent,
+		BorderSizePixel = 0
+	}, pill)
 	round(dot, 999, true)
-	local txt = create("TextLabel", {Position = UDim2.fromOffset(22, 0), Size = UDim2.new(1, -28, 1, 0), BackgroundTransparency = 1, Text = "", TextColor3 = colors.text, Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left}, pill)
+
+	local txt = create("TextLabel", {
+		Position = UDim2.fromOffset(22, 0),
+		Size = UDim2.new(1, -28, 1, 0),
+		BackgroundTransparency = 1,
+		Text = "",
+		TextColor3 = colors.text,
+		Font = Enum.Font.GothamBold,
+		TextSize = 11,
+		TextXAlignment = Enum.TextXAlignment.Left
+	}, pill)
 
 	local entry = {gui = bb, pill = pill, stroke = pStroke, dot = dot, label = txt}
 	shieldBadges[model] = entry
@@ -1187,7 +1202,7 @@ end
 bindToggle(espCard, "espEnabled", {default=false, onChange=refreshESP})
 bindToggle(espCard, "espPlayers", {default=true, onChange=refreshESP})
 bindToggle(espCard, "espNPCs", {default=true, onChange=refreshESP})
-bindToggle(espCard, "espShield", {default=true, onChange=function(e) if not e then for m in pairs(shieldBadges) do removeShieldBadge(m) end end})
+bindToggle(espCard, "espShield", {default=true, onChange=function(e) if not e then for m in pairs(shieldBadges) do removeShieldBadge(m) end end end})
 bindState("espFillTransparency", 0.45, {clampMin=0, clampMax=1, apply=function() for m in pairs(espHighlights) do updateHighlight(m) end end})
 local espFillSlider = makeSlider(espCard, "espFill", function() return math.floor((1 - state.espFillTransparency) * 100) end, function(v) state.espFillTransparency = 1 - v / 100; for m in pairs(espHighlights) do updateHighlight(m) end end, 55, 100)
 configBindings.espFillTransparency = {setUI=function(v) espFillSlider.Set(math.floor((1 - v) * 100)) end}
@@ -1259,15 +1274,18 @@ end
 local espRainbowToggle = makeToggle(espCard, "espRainbow", function(enabled) setRainbowState(enabled); triggerAutoSave() end, false)
 bindState("espRainbow", false, {get=function() return rainbowEnabled end, apply=function(v) espRainbowToggle.Set(v == true); setRainbowState(v == true) end})
 
+-- Обновление бейджей щита и таймера
 local shieldTickAcc = 0
 RunService.RenderStepped:Connect(function(dt)
 	shieldTickAcc += dt
 	if shieldTickAcc < 0.08 then return end
 	shieldTickAcc = 0
+
 	if not state.espEnabled or not state.espShield then
 		for m in pairs(shieldBadges) do removeShieldBadge(m) end
 		return
 	end
+
 	for _, p in ipairs(Players:GetPlayers()) do
 		local char = p.Character
 		if p ~= player and char and validESPModel(char) then
@@ -1286,6 +1304,7 @@ RunService.RenderStepped:Connect(function(dt)
 			end
 		end
 	end
+
 	for m in pairs(shieldBadges) do
 		if not m.Parent then removeShieldBadge(m) end
 	end
@@ -1415,17 +1434,8 @@ local function applyCornerRadius(px)
 	end
 end
 
-local applyWindowPosition = function() end
-local function applyMenuScale(pct)
-	pct = math.clamp(math.floor(pct + 0.5), 50, 150)
-	state.menuScale = pct
-	uiScale.Scale = pct / 100
-	applyWindowPosition()
-end
-
 local scaleSection = section(settingsPage, "interface")
 bindSlider(scaleSection, "cornerRadius", {default=12, min=0, max=30, onChange=applyCornerRadius})
-bindSlider(scaleSection, "menuScale", {default=UserInputService.TouchEnabled and 82 or 100, min=50, max=150, onChange=applyMenuScale})
 
 -- === CONFIGS ===
 local function captureConfig()
@@ -1471,7 +1481,7 @@ local function applyConfig(data, name, showNotif)
 	if type(data) ~= "table" then return end
 	if showNotif then notify(tr("notifLoadingConfig", name or selectedConfig), 1.4) end
 	for k, entry in pairs(configSchema) do if k ~= "freeCam" and data[k] ~= nil then pcall(entry.set, data[k]) end end
-	syncPaletteUI(true); refreshESP(); updateTheme(); refreshLanguage(); applyCornerRadius(state.cornerRadius); applyMenuScale(state.menuScale); refreshPinVisual()
+	syncPaletteUI(true); refreshESP(); updateTheme(); refreshLanguage(); applyCornerRadius(state.cornerRadius); refreshPinVisual()
 	if refreshConfigList then refreshConfigList() end
 	if showNotif then task.delay(0.3, function() notify(tr("notifConfigLoaded", name or selectedConfig), 2.0) end) end
 end
@@ -1564,7 +1574,7 @@ local function positionTopbarLauncher()
 	clampLauncherToScreen()
 end
 
--- === DRAG & НАДЁЖНОЕ СВОРАЧИВАНИЕ ===
+-- === DRAG (БЕЗ ПОВОРОТА КАМЕРЫ) & БЫСТРАЯ «КАПЕЛЬНАЯ» АНИМАЦИЯ ===
 local animToken = 0
 local hasCustomWindowPos = false
 local windowCenterPx = nil
@@ -1588,7 +1598,7 @@ local function clampWindowCenter(px)
 	)
 end
 
-applyWindowPosition = function()
+local function applyWindowPosition()
 	local center = hasCustomWindowPos and windowCenterPx or getDefaultWindowCenter()
 	center = clampWindowCenter(center)
 	if hasCustomWindowPos then windowCenterPx = center end
@@ -1657,7 +1667,7 @@ local function openMenuDroplet()
 	local myToken = animToken
 	launcher.Visible = false
 	applyWindowPosition()
-	mainScale.Scale = 0.85
+	mainScale.Scale = 0.84
 	main.BackgroundTransparency = 0.85
 	main.Visible = true
 	TweenService:Create(mainScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
@@ -1687,8 +1697,6 @@ local function closeMenuDroplet()
 		if ls then ls.Scale = 0.72; TweenService:Create(ls, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play() end
 	end)
 end
-
-minimize.MouseButton1Click:Connect(closeMenuDroplet)
 
 do
 	local activeInput, pressOrigin, dragOriginPx = nil, Vector2.zero, Vector2.zero
@@ -1730,23 +1738,38 @@ do
 	end)
 end
 
+minimize.MouseButton1Click:Connect(closeMenuDroplet)
+
 player.CharacterAdded:Connect(function(char)
-	stopActiveFling(true); stopFlight(); stopNoClip(); stopInfJump(); stopFreeCam()
-	flyToggle.Set(false); freeCamToggle.Set(false)
-	if state.noclip then startNoClip() end
-	if state.infJump then startInfJump() end
+	local keepFreeCam = state.freeCam
+	stopActiveFling(true); stopFlight(); stopNoClip(); stopInfJump()
+	flyToggle.Set(false); noclipToggle.Set(false); infJumpToggle.Set(false)
+
+	if not keepFreeCam then
+		stopFreeCam()
+		freeCamToggle.Set(false)
+	else
+		unfreezeCharacter()
+	end
+
 	task.defer(function()
 		local h = char:WaitForChild("Humanoid", 10)
 		if h then h.WalkSpeed = state.speed; h.UseJumpPower = true; h.JumpPower = state.jump end
 		applyFOV(state.fov)
-		if spectateActive and spectateTarget and spectateTarget.Parent then applyCameraToTarget(spectateTarget) end
+		if keepFreeCam and state.freeCam then
+			local root = char:WaitForChild("HumanoidRootPart", 10)
+			if root and state.freeCam then freezeCharacter() end
+			local cam = workspace.CurrentCamera
+			if cam and state.freeCam then cam.CameraType = Enum.CameraType.Scriptable end
+		elseif spectateActive and spectateTarget and spectateTarget.Parent then
+			applyCameraToTarget(spectateTarget)
+		end
 	end)
 end)
 
 local function fitViewport()
 	local vp = getViewportPx()
-	local baseRatio = math.clamp(math.min((vp.X - 28) / 820, (vp.Y - 40) / 530), 0.4, 1)
-	uiScale.Scale = math.clamp((state.menuScale / 100) * baseRatio, 0.35, 1.5)
+	uiScale.Scale = math.clamp(math.min((vp.X - 28) / 820, (vp.Y - 40) / 530), 0.4, UserInputService.TouchEnabled and 0.85 or 1)
 	applyWindowPosition()
 	clampLauncherToScreen()
 end
