@@ -21,7 +21,7 @@ end)
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
-for _, name in ipairs({"ART HUB", "ArtHUB", "ARTHUB_TopbarGui"}) do
+for _, name in ipairs({"ART HUB", "ArtHUB", "ARTHUB_TopbarGui", "ARTHUB_ShieldESP"}) do
 	local oldGui = playerGui:FindFirstChild(name)
 	if oldGui then oldGui:Destroy() end
 end
@@ -54,7 +54,7 @@ local function tween(obj, duration, props, style, dir)
 	if not obj or not obj.Parent then return end
 	local t = TweenService:Create(
 		obj,
-		TweenInfo.new(duration or 0.28, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out),
+		TweenInfo.new(duration or 0.22, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out),
 		props
 	)
 	t:Play()
@@ -70,12 +70,12 @@ local function polishButton(button, opts)
 
 	local function applyVisual()
 		local targetScale = pressed and pressScale or (hovered and (opts.hoverScale or 1.015) or 1)
-		tween(sc, pressed and 0.1 or 0.22, {Scale = targetScale}, Enum.EasingStyle.Quint)
+		tween(sc, pressed and 0.08 or 0.18, {Scale = targetScale}, Enum.EasingStyle.Quint)
 		if hoverAlpha then
 			local baseT = button:GetAttribute("BaseTransparency")
 			if type(baseT) ~= "number" then baseT = button.BackgroundTransparency end
 			local targetT = pressed and math.clamp(baseT - 0.12, 0, 1) or (hovered and math.clamp(baseT - hoverAlpha, 0, 1) or baseT)
-			tween(button, 0.18, {BackgroundTransparency = targetT}, Enum.EasingStyle.Sine)
+			tween(button, 0.14, {BackgroundTransparency = targetT}, Enum.EasingStyle.Sine)
 		end
 	end
 
@@ -132,9 +132,11 @@ local translations = {
 		cornerRadius="Corner radius",
 		on="ON", off="OFF", reset="RESET", interface="INTERFACE",
 		espEnabled="Enable ESP", espPlayers="Players", espNPCs="NPCs",
+		espShield="Shield & timer badge",
 		espFill="Fill opacity", espOutline="Outline opacity",
 		espPalette="Color palette", espRainbow="Rainbow chams",
-		espDescription="Highlight players and NPCs in this place.",
+		espDescription="Highlight players, NPCs, and active shields.",
+		shieldTag="SHIELD", shieldTimerTag="SHIELD %.1fs",
 		configs="CONFIGS", configName="Config name",
 		createConfig="CREATE CONFIG", manualSave="SAVE CONFIG",
 		manualLoad="LOAD CONFIG", saveConfig="AUTOSAVE",
@@ -178,9 +180,11 @@ local translations = {
 		cornerRadius="Закругление углов",
 		on="ВКЛ", off="ВЫКЛ", reset="СБРОС", interface="ИНТЕРФЕЙС",
 		espEnabled="Включить ESP", espPlayers="Игроки", espNPCs="NPC",
+		espShield="Щит и таймер",
 		espFill="Непрозрачность заливки", espOutline="Непрозрачность контура",
 		espPalette="Палитра цвета", espRainbow="Радужные чамсы",
-		espDescription="Подсветка игроков и NPC в этом плейсе.",
+		espDescription="Подсветка игроков, NPC и активных щитов.",
+		shieldTag="ЩИТ", shieldTimerTag="ЩИТ %.1fс",
 		configs="КОНФИГИ", configName="Название конфига",
 		createConfig="СОЗДАТЬ КОНФИГ", manualSave="СОХРАНИТЬ КОНФИГ",
 		manualLoad="ЗАГРУЗИТЬ КОНФИГ", saveConfig="АВТОСОХРАНЕНИЕ",
@@ -199,7 +203,7 @@ local state = {
 	speed=16, jump=50, flySpeed=80, flying=false, noclip=false,
 	infJump=false, infJumpMode="Tap", antiAfk=false,
 	fov=70, freeCam=false, freeCamSpeed=55,
-	espEnabled=false, espPlayers=true, espNPCs=true,
+	espEnabled=false, espPlayers=true, espNPCs=true, espShield=true,
 	espFillTransparency=0.45, espOutlineTransparency=0,
 	espHue=0.56, espSat=0.85, espVal=1,
 	espColor=Color3.fromHSV(0.56, 0.85, 1),
@@ -260,11 +264,11 @@ create("UIListLayout", {
 
 local notifOrder = 0
 local function notify(title, duration)
-	duration = duration or 2.4
+	duration = duration or 2.2
 	notifOrder += 1
-	local wrapper = create("Frame", {Size=UDim2.new(1, 0, 0, 46), BackgroundTransparency=1, LayoutOrder=notifOrder, ZIndex=120}, notifHolder)
+	local wrapper = create("Frame", {Size=UDim2.new(1, 0, 0, 44), BackgroundTransparency=1, LayoutOrder=notifOrder, ZIndex=120}, notifHolder)
 	local card = create("Frame", {
-		AnchorPoint=Vector2.new(1, 0), Position=UDim2.new(1, 48, 0, 0), Size=UDim2.new(1, 0, 1, 0),
+		AnchorPoint=Vector2.new(1, 0), Position=UDim2.new(1, 36, 0, 0), Size=UDim2.new(1, 0, 1, 0),
 		BackgroundColor3=colors.panel, BackgroundTransparency=1, BorderSizePixel=0, ClipsDescendants=true, ZIndex=121
 	}, wrapper)
 	round(card, 10)
@@ -282,22 +286,22 @@ local function notify(title, duration)
 	local progressFill = create("Frame", {Size=UDim2.new(1, 0, 1, 0), BackgroundColor3=colors.accent, BorderSizePixel=0, ZIndex=123}, progressBg)
 
 	registerTheme(card, function(c)
-		tween(card, 0.22, {BackgroundColor3 = c.panel})
-		tween(cardStroke, 0.22, {Color = c.border})
+		tween(card, 0.18, {BackgroundColor3 = c.panel})
+		tween(cardStroke, 0.18, {Color = c.border})
 		accentLine.BackgroundColor3 = c.accent
 		progressBg.BackgroundColor3 = c.card
 		progressFill.BackgroundColor3 = c.accent
 	end)
-	tween(card, 0.32, {Position=UDim2.new(1, 0, 0, 0), BackgroundTransparency=0.04}, Enum.EasingStyle.Quint)
-	tween(cardStroke, 0.32, {Transparency=0.45})
-	tween(label, 0.28, {TextTransparency=0})
+	tween(card, 0.22, {Position=UDim2.new(1, 0, 0, 0), BackgroundTransparency=0.04}, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	tween(cardStroke, 0.22, {Transparency=0.45})
+	tween(label, 0.18, {TextTransparency=0})
 	tween(progressFill, duration, {Size=UDim2.new(0, 0, 1, 0)}, Enum.EasingStyle.Linear)
 
 	task.delay(duration, function()
 		if not wrapper or not wrapper.Parent then return end
-		tween(card, 0.24, {Position=UDim2.new(1, 48, 0, 0), BackgroundTransparency=1}, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-		tween(cardStroke, 0.2, {Transparency=1})
-		local out = tween(label, 0.18, {TextTransparency=1})
+		tween(card, 0.16, {Position=UDim2.new(1, 32, 0, 0), BackgroundTransparency=1}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		tween(cardStroke, 0.14, {Transparency=1})
+		local out = tween(label, 0.12, {TextTransparency=1})
 		if out then out.Completed:Connect(function() if wrapper.Parent then wrapper:Destroy() end end) end
 	end)
 end
@@ -310,12 +314,12 @@ local main = create("Frame", {
 round(main, 16)
 local mainScale = create("UIScale", {Scale=1}, main)
 local mainStroke = stroke(main, colors.border, 0.45, 1.2)
-registerTheme(main, function(c) tween(main, 0.24, {BackgroundColor3 = c.bg}); tween(mainStroke, 0.24, {Color = c.border}) end)
+registerTheme(main, function(c) tween(main, 0.2, {BackgroundColor3 = c.bg}); tween(mainStroke, 0.2, {Color = c.border}) end)
 
 local header = create("Frame", {Name="Header", Size=UDim2.new(1, 0, 0, 60), BackgroundColor3=colors.panel, BorderSizePixel=0, Active=true, ZIndex=25}, main)
 round(header, 16)
 create("Frame", {AnchorPoint=Vector2.new(0, 1), Position=UDim2.new(0, 0, 1, 0), Size=UDim2.new(1, 0, 0, 1), BackgroundColor3=colors.border, BackgroundTransparency=0.65, BorderSizePixel=0, ZIndex=26}, header)
-registerTheme(header, function(c) tween(header, 0.24, {BackgroundColor3 = c.panel}) end)
+registerTheme(header, function(c) tween(header, 0.2, {BackgroundColor3 = c.panel}) end)
 
 create("TextLabel", {Position=UDim2.fromOffset(22, 0), Size=UDim2.new(0, 220, 1, 0), BackgroundTransparency=1, Text="ART HUB", TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=21, TextXAlignment=Enum.TextXAlignment.Left, ZIndex=27}, header)
 
@@ -325,7 +329,7 @@ local minimize = create("TextButton", {
 	Font=Enum.Font.GothamBold, TextSize=18, AutoButtonColor=false, ZIndex=28
 }, header)
 minimize:SetAttribute("BaseTransparency", 0.1); round(minimize, 10); stroke(minimize, colors.border, 0.55, 1); polishButton(minimize, {pressScale=0.88, hoverAlpha=0.1})
-registerTheme(minimize, function(c) tween(minimize, 0.22, {BackgroundColor3 = c.card}) end)
+registerTheme(minimize, function(c) tween(minimize, 0.18, {BackgroundColor3 = c.card}) end)
 
 local pinButton = create("TextButton", {
 	AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, -60, 0.5, 0), Size=UDim2.fromOffset(36, 36),
@@ -338,8 +342,8 @@ polishButton(pinButton, {pressScale=0.88, hoverAlpha=0.1})
 
 local function refreshPinVisual()
 	local pinned = state.windowPinned == true
-	tween(pinButton, 0.2, {BackgroundColor3 = pinned and colors.accent or colors.card})
-	tween(pinStroke, 0.2, {Color = pinned and colors.text or colors.border, Transparency = pinned and 0.2 or 0.55})
+	tween(pinButton, 0.16, {BackgroundColor3 = pinned and colors.accent or colors.card})
+	tween(pinStroke, 0.16, {Color = pinned and colors.text or colors.border, Transparency = pinned and 0.2 or 0.55})
 end
 registerTheme(pinButton, refreshPinVisual)
 
@@ -348,7 +352,7 @@ local body = create("Frame", {Name="Body", Position=UDim2.fromOffset(14, 74), Si
 local sidebar = create("Frame", {Name="Sidebar", Size=UDim2.new(0, 184, 1, 0), BackgroundColor3=colors.panel, BackgroundTransparency=0.12, BorderSizePixel=0, ClipsDescendants=false, ZIndex=30}, body)
 round(sidebar, 14)
 local sideStroke = stroke(sidebar, colors.border, 0.65, 1)
-registerTheme(sidebar, function(c) tween(sidebar, 0.24, {BackgroundColor3 = c.panel}); tween(sideStroke, 0.24, {Color = c.border}) end)
+registerTheme(sidebar, function(c) tween(sidebar, 0.2, {BackgroundColor3 = c.panel}); tween(sideStroke, 0.2, {Color = c.border}) end)
 create("UIListLayout", {Padding=UDim.new(0, 6), SortOrder=Enum.SortOrder.LayoutOrder}, sidebar)
 create("UIPadding", {PaddingTop=UDim.new(0, 12), PaddingLeft=UDim.new(0, 10), PaddingRight=UDim.new(0, 10)}, sidebar)
 
@@ -378,12 +382,12 @@ local currentPage = "Player"
 local function refreshNavColors()
 	for pageName, button in pairs(navButtons) do
 		local selected = pageName == currentPage
-		tween(button, 0.25, {BackgroundColor3 = selected and colors.accent or colors.card, BackgroundTransparency = selected and 0.14 or 0.52})
-		tween(navLabels[pageName], 0.22, {TextColor3 = selected and colors.text or colors.muted})
+		tween(button, 0.2, {BackgroundColor3 = selected and colors.accent or colors.card, BackgroundTransparency = selected and 0.14 or 0.52})
+		tween(navLabels[pageName], 0.18, {TextColor3 = selected and colors.text or colors.muted})
 		local bar = navIndicators[pageName]
 		if bar then
 			bar.BackgroundColor3 = colors.text
-			tween(bar, 0.28, {Size = selected and UDim2.new(0, 3, 0, 22) or UDim2.new(0, 0, 0, 0)}, Enum.EasingStyle.Quint)
+			tween(bar, 0.22, {Size = selected and UDim2.new(0, 3, 0, 22) or UDim2.new(0, 0, 0, 0)}, Enum.EasingStyle.Quint)
 		end
 	end
 end
@@ -394,8 +398,8 @@ local function switchPage(name)
 	for pageName, page in pairs(pages) do
 		if pageName == name then
 			page.Visible = true
-			page.Position = UDim2.fromOffset(0, 8)
-			tween(page, 0.24, {Position = UDim2.fromOffset(0, 0)}, Enum.EasingStyle.Quint)
+			page.Position = UDim2.fromOffset(0, 6)
+			tween(page, 0.18, {Position = UDim2.fromOffset(0, 0)}, Enum.EasingStyle.Quint)
 		else
 			page.Visible = false
 		end
@@ -411,8 +415,8 @@ local function makeNav(name, key, order)
 	local label = create("TextLabel", {Position=UDim2.fromOffset(16, 0), Size=UDim2.new(1, -24, 1, 0), BackgroundTransparency=1, Text=tr(key), TextColor3=colors.muted, Font=Enum.Font.GothamBold, TextSize=12, TextXAlignment=Enum.TextXAlignment.Left, ZIndex=33}, button)
 	navButtons[name], navLabels[name] = button, label
 	button.MouseButton1Click:Connect(function() switchPage(name) end)
-	button.MouseEnter:Connect(function() if currentPage ~= name then tween(button, 0.16, {BackgroundTransparency=0.3}) end end)
-	button.MouseLeave:Connect(function() if currentPage ~= name then tween(button, 0.16, {BackgroundTransparency=0.52}) end end)
+	button.MouseEnter:Connect(function() if currentPage ~= name then tween(button, 0.14, {BackgroundTransparency=0.3}) end end)
+	button.MouseLeave:Connect(function() if currentPage ~= name then tween(button, 0.14, {BackgroundTransparency=0.52}) end end)
 end
 
 makeNav("Player", "player", 1); makeNav("Visuals", "visuals", 2); makeNav("ESP", "esp", 3); makeNav("Server", "server", 4); makeNav("Settings", "settings", 5)
@@ -432,7 +436,7 @@ local function section(parent, key)
 	local box = create("Frame", {Size=UDim2.new(1, 0, 0, 48), AutomaticSize=Enum.AutomaticSize.Y, BackgroundColor3=colors.panel, BorderSizePixel=0}, parent)
 	round(box, 14)
 	local s = stroke(box, colors.border, 0.65, 1)
-	registerTheme(box, function(c) tween(box, 0.24, {BackgroundColor3 = c.panel}); tween(s, 0.24, {Color = c.border}) end)
+	registerTheme(box, function(c) tween(box, 0.2, {BackgroundColor3 = c.panel}); tween(s, 0.2, {Color = c.border}) end)
 	create("UIPadding", {PaddingTop=UDim.new(0, 12), PaddingBottom=UDim.new(0, 12), PaddingLeft=UDim.new(0, 14), PaddingRight=UDim.new(0, 14)}, box)
 	create("UIListLayout", {Padding=UDim.new(0, 10), SortOrder=Enum.SortOrder.LayoutOrder}, box)
 	keyedLabel(box, key, 20, true).TextColor3 = colors.muted
@@ -473,7 +477,7 @@ local function makeSlider(parent, key, getValue, setValue, defaultValue, maxValu
 		TextColor3=colors.muted, Font=Enum.Font.GothamBold, TextSize=9, AutoButtonColor=false
 	}, row)
 	reset:SetAttribute("BaseTransparency", 0.1); round(reset, 6); polishButton(reset, {pressScale=0.9, hoverAlpha=0.12})
-	registerTheme(reset, function(c) tween(reset, 0.22, {BackgroundColor3 = c.card}) end)
+	registerTheme(reset, function(c) tween(reset, 0.18, {BackgroundColor3 = c.card}) end)
 	textObjects[#textObjects + 1] = {object=reset, key="reset"}
 
 	local track = create("Frame", {Position=UDim2.fromOffset(0, 38), Size=UDim2.new(1, 0, 0, 6), BackgroundColor3=colors.card, BorderSizePixel=0}, row)
@@ -489,7 +493,7 @@ local function makeSlider(parent, key, getValue, setValue, defaultValue, maxValu
 		setValue(n); valueBox.Text = tostring(n)
 		local f = (n - minValue) / span
 		if animate then
-			tween(fill, 0.12, {Size=UDim2.new(f, 0, 1, 0)}); tween(knob, 0.12, {Position=UDim2.new(f, 0, 0.5, 0)})
+			tween(fill, 0.1, {Size=UDim2.new(f, 0, 1, 0)}); tween(knob, 0.1, {Position=UDim2.new(f, 0, 0.5, 0)})
 		else
 			fill.Size = UDim2.new(f, 0, 1, 0); knob.Position = UDim2.new(f, 0, 0.5, 0)
 		end
@@ -500,12 +504,12 @@ local function makeSlider(parent, key, getValue, setValue, defaultValue, maxValu
 	end
 	track.InputBegan:Connect(function(input)
 		if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
-			activeSlider = updateFromX; tween(knob, 0.12, {Size=UDim2.fromOffset(19, 19)}); updateFromX(input.Position.X)
+			activeSlider = updateFromX; tween(knob, 0.1, {Size=UDim2.fromOffset(19, 19)}); updateFromX(input.Position.X)
 		end
 	end)
 	track.InputEnded:Connect(function(input)
 		if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
-			tween(knob, 0.18, {Size=UDim2.fromOffset(16, 16)})
+			tween(knob, 0.15, {Size=UDim2.fromOffset(16, 16)})
 		end
 	end)
 	valueBox.FocusLost:Connect(function()
@@ -531,7 +535,7 @@ local function makeToggle(parent, key, callback, initial)
 	}, row)
 	round(button, 8); polishButton(button, {pressScale=0.9})
 	local function refresh()
-		tween(button, 0.22, {BackgroundColor3 = enabled and colors.accent or colors.card})
+		tween(button, 0.18, {BackgroundColor3 = enabled and colors.accent or colors.card})
 		button.Text = enabled and tr("on") or tr("off")
 	end
 	registerTheme(button, refresh)
@@ -698,7 +702,7 @@ local modeRow = create("Frame", {Size=UDim2.new(1, 0, 0, 36), BackgroundTranspar
 keyedLabel(modeRow, "infJumpMode", 36, false)
 local modeBtn = create("TextButton", {AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, 0, 0.5, 0), Size=UDim2.fromOffset(104, 28), BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text="", TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=10, AutoButtonColor=false}, modeRow)
 modeBtn:SetAttribute("BaseTransparency", 0.1); round(modeBtn, 8); polishButton(modeBtn, {pressScale=0.92, hoverAlpha=0.1})
-registerTheme(modeBtn, function(c) tween(modeBtn, 0.22, {BackgroundColor3 = c.card}) end)
+registerTheme(modeBtn, function(c) tween(modeBtn, 0.18, {BackgroundColor3 = c.card}) end)
 local function refreshJumpModeText() modeBtn.Text = state.infJumpMode == "Hold" and tr("modeHold") or tr("modeTap") end
 refreshJumpModeText()
 bindState("infJumpMode", "Tap", {validate=function(v) return v=="Tap" or v=="Hold" end, apply=refreshJumpModeText})
@@ -814,7 +818,7 @@ create("UIListLayout", {FillDirection=Enum.FillDirection.Horizontal, Padding=UDi
 local function makeActionBtn(key, order)
 	local btn = create("TextButton", {Size=UDim2.new(0.3333, -4, 1, 0), BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text=tr(key), TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=11, LayoutOrder=order, AutoButtonColor=false}, actionBar)
 	btn:SetAttribute("BaseTransparency", 0.1); round(btn, 8); polishButton(btn, {pressScale=0.95, hoverAlpha=0.1})
-	registerTheme(btn, function(c) tween(btn, 0.22, {BackgroundColor3 = c.card}) end)
+	registerTheme(btn, function(c) tween(btn, 0.18, {BackgroundColor3 = c.card}) end)
 	textObjects[#textObjects + 1] = {object=btn, key=key}
 	return btn
 end
@@ -828,12 +832,12 @@ create("UIListLayout", {FillDirection=Enum.FillDirection.Horizontal, Padding=UDi
 
 local stopSpectateBtn = create("TextButton", {Size=UDim2.new(0.5, -3, 1, 0), BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text=tr("stopSpectate"), TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=11, LayoutOrder=1, AutoButtonColor=false}, utilityRow)
 stopSpectateBtn:SetAttribute("BaseTransparency", 0.1); round(stopSpectateBtn, 8); polishButton(stopSpectateBtn, {pressScale=0.96, hoverAlpha=0.1})
-registerTheme(stopSpectateBtn, function(c) tween(stopSpectateBtn, 0.22, {BackgroundColor3 = c.card}) end)
+registerTheme(stopSpectateBtn, function(c) tween(stopSpectateBtn, 0.18, {BackgroundColor3 = c.card}) end)
 textObjects[#textObjects + 1] = {object=stopSpectateBtn, key="stopSpectate"}
 
 local stopFlingBtn = create("TextButton", {Size=UDim2.new(0.5, -3, 1, 0), BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text=tr("stopFling"), TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=11, LayoutOrder=2, AutoButtonColor=false}, utilityRow)
 stopFlingBtn:SetAttribute("BaseTransparency", 0.1); round(stopFlingBtn, 8); polishButton(stopFlingBtn, {pressScale=0.96, hoverAlpha=0.1})
-registerTheme(stopFlingBtn, function(c) tween(stopFlingBtn, 0.22, {BackgroundColor3 = c.card}) end)
+registerTheme(stopFlingBtn, function(c) tween(stopFlingBtn, 0.18, {BackgroundColor3 = c.card}) end)
 textObjects[#textObjects + 1] = {object=stopFlingBtn, key="stopFling"}
 
 local searchBox = create("TextBox", {
@@ -1052,17 +1056,115 @@ RunService.RenderStepped:Connect(function(dt)
 end)
 workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function() task.defer(function() applyFOV(state.fov) end) end)
 
--- === ESP ===
+-- === ESP + ЩИТ И ТАЙМЕР ===
 local espCard = section(espPage, "esp")
 keyedLabel(espCard, "espDescription", 24, false)
 
-local espHighlights, rainbowEnabled, rainbowConn = {}, false, nil
+local espHighlights, shieldBadges, shieldTrackers = {}, {}, {}
+local rainbowEnabled, rainbowConn = false, nil
+local shieldGui = create("ScreenGui", {
+	Name="ARTHUB_ShieldESP", ResetOnSpawn=false, IgnoreGuiInset=true,
+	ZIndexBehavior=Enum.ZIndexBehavior.Sibling, DisplayOrder=70
+}, playerGui)
+
 local function isPlayerCharacter(model) return Players:GetPlayerFromCharacter(model) ~= nil end
 local function validESPModel(model)
 	if not model or not model:IsA("Model") or model == player.Character or model:IsDescendantOf(playerGui) then return false end
 	if not model:FindFirstChildOfClass("Humanoid") then return false end
 	return isPlayerCharacter(model) and (state.espPlayers == true) or (state.espNPCs == true)
 end
+
+local function getShieldInfo(model)
+	local hasForceField = model:FindFirstChildOfClass("ForceField") ~= nil
+	local now = os.clock()
+	local tracker = shieldTrackers[model]
+	if hasForceField then
+		if not tracker then
+			tracker = {startClock = now, duration = nil}
+			for _, attrName in ipairs({"ShieldTime", "ForceFieldTime", "ShieldDuration", "InvincibilityTime", "ProtectionTime"}) do
+				local v = model:GetAttribute(attrName)
+				if type(v) == "number" and v > 0 then
+					tracker.duration = v
+					break
+				end
+			end
+			if not tracker.duration then
+				for _, child in ipairs(model:GetDescendants()) do
+					if child:IsA("NumberValue") or child:IsA("IntValue") then
+						local n = child.Name:lower()
+						if (n:find("shield") or n:find("forcefield") or n:find("invinc")) and child.Value > 0 and child.Value <= 120 then
+							tracker.duration = child.Value
+							break
+						end
+					end
+				end
+			end
+			shieldTrackers[model] = tracker
+		end
+		local remaining = tracker.duration and math.max(0, tracker.duration - (now - tracker.startClock)) or nil
+		return true, remaining
+	else
+		shieldTrackers[model] = nil
+		return false, nil
+	end
+end
+
+local function ensureShieldBadge(model)
+	if shieldBadges[model] then return shieldBadges[model] end
+	local head = model:FindFirstChild("Head") or model:FindFirstChild("HumanoidRootPart")
+	if not head then return nil end
+
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "ARTHUB_ShieldBadge"
+	bb.Adornee = head
+	bb.Size = UDim2.fromOffset(132, 26)
+	bb.StudsOffset = Vector3.new(0, 2.7, 0)
+	bb.AlwaysOnTop = true
+	bb.MaxDistance = 240
+	bb.Parent = shieldGui
+
+	local pill = create("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = colors.panel,
+		BackgroundTransparency = 0.14,
+		BorderSizePixel = 0
+	}, bb)
+	round(pill, 999, true)
+	local pStroke = stroke(pill, colors.accent, 0.25, 1.3)
+
+	local dot = create("Frame", {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 8, 0.5, 0),
+		Size = UDim2.fromOffset(8, 8),
+		BackgroundColor3 = colors.accent,
+		BorderSizePixel = 0
+	}, pill)
+	round(dot, 999, true)
+
+	local txt = create("TextLabel", {
+		Position = UDim2.fromOffset(22, 0),
+		Size = UDim2.new(1, -28, 1, 0),
+		BackgroundTransparency = 1,
+		Text = "",
+		TextColor3 = colors.text,
+		Font = Enum.Font.GothamBold,
+		TextSize = 11,
+		TextXAlignment = Enum.TextXAlignment.Left
+	}, pill)
+
+	local entry = {gui = bb, pill = pill, stroke = pStroke, dot = dot, label = txt}
+	shieldBadges[model] = entry
+	return entry
+end
+
+local function removeShieldBadge(model)
+	local entry = shieldBadges[model]
+	if entry then
+		if entry.gui and entry.gui.Parent then entry.gui:Destroy() end
+		shieldBadges[model] = nil
+	end
+end
+
 local function updateHighlight(model)
 	local h = espHighlights[model]; if not h then return end
 	h.Enabled = state.espEnabled; h.FillColor = state.espColor; h.OutlineColor = state.espOutlineColor
@@ -1077,8 +1179,14 @@ local function addESP(model)
 	h.FillTransparency, h.OutlineTransparency, h.Enabled = state.espFillTransparency, state.espOutlineTransparency, true
 	espHighlights[model] = h
 end
-local function removeESP(model) local h = espHighlights[model]; if h then if h.Parent then h:Destroy() end; espHighlights[model] = nil end end
-local function clearESP() for m, h in pairs(espHighlights) do if h.Parent then h:Destroy() end; espHighlights[m] = nil end end
+local function removeESP(model)
+	local h = espHighlights[model]; if h then if h.Parent then h:Destroy() end; espHighlights[model] = nil end
+	removeShieldBadge(model)
+end
+local function clearESP()
+	for m, h in pairs(espHighlights) do if h.Parent then h:Destroy() end; espHighlights[m] = nil end
+	for m in pairs(shieldBadges) do removeShieldBadge(m) end
+end
 local function scanESP()
 	for _, p in ipairs(Players:GetPlayers()) do if p ~= player and p.Character then addESP(p.Character) end end
 	if state.espNPCs then
@@ -1094,6 +1202,7 @@ end
 bindToggle(espCard, "espEnabled", {default=false, onChange=refreshESP})
 bindToggle(espCard, "espPlayers", {default=true, onChange=refreshESP})
 bindToggle(espCard, "espNPCs", {default=true, onChange=refreshESP})
+bindToggle(espCard, "espShield", {default=true, onChange=function(e) if not e then for m in pairs(shieldBadges) do removeShieldBadge(m) end end end})
 bindState("espFillTransparency", 0.45, {clampMin=0, clampMax=1, apply=function() for m in pairs(espHighlights) do updateHighlight(m) end end})
 local espFillSlider = makeSlider(espCard, "espFill", function() return math.floor((1 - state.espFillTransparency) * 100) end, function(v) state.espFillTransparency = 1 - v / 100; for m in pairs(espHighlights) do updateHighlight(m) end end, 55, 100)
 configBindings.espFillTransparency = {setUI=function(v) espFillSlider.Set(math.floor((1 - v) * 100)) end}
@@ -1165,6 +1274,42 @@ end
 local espRainbowToggle = makeToggle(espCard, "espRainbow", function(enabled) setRainbowState(enabled); triggerAutoSave() end, false)
 bindState("espRainbow", false, {get=function() return rainbowEnabled end, apply=function(v) espRainbowToggle.Set(v == true); setRainbowState(v == true) end})
 
+-- Обновление бейджей щита и таймера
+local shieldTickAcc = 0
+RunService.RenderStepped:Connect(function(dt)
+	shieldTickAcc += dt
+	if shieldTickAcc < 0.08 then return end
+	shieldTickAcc = 0
+
+	if not state.espEnabled or not state.espShield then
+		for m in pairs(shieldBadges) do removeShieldBadge(m) end
+		return
+	end
+
+	for _, p in ipairs(Players:GetPlayers()) do
+		local char = p.Character
+		if p ~= player and char and validESPModel(char) then
+			local active, rem = getShieldInfo(char)
+			if active then
+				local badge = ensureShieldBadge(char)
+				if badge then
+					badge.gui.Enabled = true
+					badge.pill.BackgroundColor3 = colors.panel
+					badge.stroke.Color = colors.accent
+					badge.dot.BackgroundColor3 = colors.accent
+					badge.label.Text = rem and tr("shieldTimerTag", rem) or tr("shieldTag")
+				end
+			else
+				removeShieldBadge(char)
+			end
+		end
+	end
+
+	for m in pairs(shieldBadges) do
+		if not m.Parent then removeShieldBadge(m) end
+	end
+end)
+
 workspace.ChildAdded:Connect(function(obj)
 	if not state.espEnabled or not state.espNPCs or not obj:IsA("Model") then return end
 	task.delay(0.25, function() if obj.Parent and validESPModel(obj) then addESP(obj) end end)
@@ -1185,7 +1330,7 @@ local serverCard = section(serverPage, "serverSection")
 local function makeServerBtn(key, cb)
 	local btn = create("TextButton", {Size=UDim2.new(1, 0, 0, 42), BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text=tr(key), TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=12, AutoButtonColor=false}, serverCard)
 	btn:SetAttribute("BaseTransparency", 0.1); round(btn, 10); polishButton(btn, {pressScale=0.96, hoverAlpha=0.12})
-	registerTheme(btn, function(c) tween(btn, 0.22, {BackgroundColor3 = c.card}) end)
+	registerTheme(btn, function(c) tween(btn, 0.18, {BackgroundColor3 = c.card}) end)
 	textObjects[#textObjects + 1] = {object=btn, key=key}
 	btn.MouseButton1Click:Connect(cb)
 end
@@ -1244,7 +1389,7 @@ local function updateTheme()
 	for name, btn in pairs(themeButtons) do
 		local selected = name == state.theme
 		local s = btn:FindFirstChildOfClass("UIStroke")
-		if s then tween(s, 0.22, {Color = selected and Color3.new(1,1,1) or colors.border, Transparency = selected and 0.15 or 0.65}) end
+		if s then tween(s, 0.18, {Color = selected and Color3.new(1,1,1) or colors.border, Transparency = selected and 0.15 or 0.65}) end
 	end
 end
 bindState("theme", "Electric", {validate=function(v) return themes[v] ~= nil end, apply=updateTheme})
@@ -1264,7 +1409,7 @@ end
 local languageSection = section(settingsPage, "language")
 local languageButton = create("TextButton", {Size=UDim2.new(1, 0, 0, 38), BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text="Русский", TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=12, AutoButtonColor=false}, languageSection)
 languageButton:SetAttribute("BaseTransparency", 0.1); round(languageButton, 8); polishButton(languageButton, {pressScale=0.97, hoverAlpha=0.1})
-registerTheme(languageButton, function(c) tween(languageButton, 0.22, {BackgroundColor3 = c.card}) end)
+registerTheme(languageButton, function(c) tween(languageButton, 0.18, {BackgroundColor3 = c.card}) end)
 local function refreshLanguage()
 	for _, item in ipairs(textObjects) do
 		if item.object and item.object.Parent then
@@ -1352,7 +1497,7 @@ end
 local function cfgBtn(key, cb)
 	local btn = create("TextButton", {Size=UDim2.new(1, 0, 0, 36), BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text=tr(key), TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=10, AutoButtonColor=false}, configSection)
 	btn:SetAttribute("BaseTransparency", 0.1); round(btn, 8); polishButton(btn, {pressScale=0.97, hoverAlpha=0.1})
-	registerTheme(btn, function(c) tween(btn, 0.22, {BackgroundColor3 = c.card}) end)
+	registerTheme(btn, function(c) tween(btn, 0.18, {BackgroundColor3 = c.card}) end)
 	textObjects[#textObjects + 1] = {object=btn, key=key}; btn.MouseButton1Click:Connect(cb)
 end
 cfgBtn("createConfig", function()
@@ -1383,7 +1528,7 @@ local launcher = create("TextButton", {
 }, launcherGui)
 launcher:SetAttribute("BaseTransparency", 0.14); round(launcher, 999, true); polishButton(launcher, {pressScale=0.9, hoverAlpha=0.06})
 local launcherStroke = stroke(launcher, colors.border, 0.35, 1.3)
-registerTheme(launcher, function(c) tween(launcher, 0.2, {BackgroundColor3 = c.panel}); tween(launcherStroke, 0.2, {Color = c.border}) end)
+registerTheme(launcher, function(c) tween(launcher, 0.18, {BackgroundColor3 = c.panel}); tween(launcherStroke, 0.18, {Color = c.border}) end)
 
 local launcherMovable, launcherHasCustomPos, launcherPosPx = true, false, Vector2.new(210, 28)
 local function getViewportPx() local cam = workspace.CurrentCamera; return cam and cam.ViewportSize or Vector2.new(1280, 720) end
@@ -1429,7 +1574,7 @@ local function positionTopbarLauncher()
 	clampLauncherToScreen()
 end
 
--- === DRAG (БЕЗ ПОВОРОТА КАМЕРЫ) & ЦЕНТРАЛЬНАЯ АНИМАЦИЯ ===
+-- === DRAG (БЕЗ ПОВОРОТА КАМЕРЫ) & БЫСТРАЯ «КАПЕЛЬНАЯ» АНИМАЦИЯ ===
 local animToken = 0
 local hasCustomWindowPos = false
 local windowCenterPx = nil
@@ -1517,39 +1662,40 @@ do
 	end)
 end
 
-local function openMenuSmooth()
+local function openMenuDroplet()
 	animToken += 1
 	local myToken = animToken
 	launcher.Visible = false
 	applyWindowPosition()
-	mainScale.Scale = 0
-	main.BackgroundTransparency = 1
+	mainScale.Scale = 0.84
+	main.BackgroundTransparency = 0.85
 	main.Visible = true
-	tween(mainScale, 0.34, {Scale = 1}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-	local t = tween(main, 0.28, {BackgroundTransparency = 0}, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
-	if t then
-		t.Completed:Connect(function()
-			if animToken == myToken then mainScale.Scale = 1; main.BackgroundTransparency = 0 end
-		end)
-	end
+	TweenService:Create(mainScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+	local t = TweenService:Create(main, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 0})
+	t:Play()
+	t.Completed:Connect(function()
+		if animToken == myToken then mainScale.Scale = 1; main.BackgroundTransparency = 0 end
+	end)
 end
 
-local function closeMenuSmooth()
+local function closeMenuDroplet()
 	if not main.Visible then return end
 	setCameraDragLock(false)
 	animToken += 1
 	local myToken = animToken
-	tween(mainScale, 0.28, {Scale = 0}, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-	local t = tween(main, 0.24, {BackgroundTransparency = 1}, Enum.EasingStyle.Sine, Enum.EasingDirection.In)
-	local function finish()
+	TweenService:Create(mainScale, TweenInfo.new(0.16, Enum.EasingStyle.Expo, Enum.EasingDirection.In), {Scale = 0.86}):Play()
+	local t = TweenService:Create(main, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {BackgroundTransparency = 1})
+	t:Play()
+	t.Completed:Connect(function()
 		if animToken ~= myToken then return end
 		main.Visible = false
 		main.BackgroundTransparency = 0
 		mainScale.Scale = 1
 		positionTopbarLauncher()
 		launcher.Visible = true
-	end
-	if t then t.Completed:Connect(finish) else finish() end
+		local ls = launcher:FindFirstChildOfClass("UIScale")
+		if ls then ls.Scale = 0.72; TweenService:Create(ls, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play() end
+	end)
 end
 
 do
@@ -1588,11 +1734,11 @@ do
 		local wasDrag, wasHoldToggle = movedEnough, holdToggledThisPress
 		activeInput = nil; holdToken += 1
 		if wasDrag or wasHoldToggle then return end
-		openMenuSmooth()
+		openMenuDroplet()
 	end)
 end
 
-minimize.MouseButton1Click:Connect(closeMenuSmooth)
+minimize.MouseButton1Click:Connect(closeMenuDroplet)
 
 player.CharacterAdded:Connect(function(char)
 	stopActiveFling(true); stopFlight(); stopNoClip(); stopInfJump(); stopFreeCam()
@@ -1615,9 +1761,9 @@ end
 switchPage("Player")
 updateTheme(); refreshLanguage(); syncPaletteUI(true); applyCornerRadius(state.cornerRadius); applyFOV(state.fov); fitViewport()
 refreshSpectateList()
-mainScale.Scale = 0; main.BackgroundTransparency = 1
-tween(mainScale, 0.34, {Scale = 1}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-tween(main, 0.28, {BackgroundTransparency = 0}, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+mainScale.Scale = 0.86; main.BackgroundTransparency = 0.85
+TweenService:Create(mainScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+TweenService:Create(main, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 0}):Play()
 if workspace.CurrentCamera then workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitViewport) end
 pcall(function() GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(positionTopbarLauncher) end)
 task.spawn(function()
