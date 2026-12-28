@@ -1,7 +1,6 @@
 --[[
-	ART HUB — v10.1 (fix load: убраны redefinition of local, порядок объявлений)
-	Все функции: ESP (с NPC), fly, noclip, infJump, antiAfk, freeCam, spectate,
-	fling, configs, themes (30), палитра ESP, снежинки внутри меню, закругление 4 углов.
+	ART HUB — v10.0.1 (fix load: порядок объявлений, textObjects до использования,
+	apply* функции назначаются до configLoadDisk, setParticleEffect safety)
 ]]
 
 local Players = game:GetService("Players")
@@ -296,39 +295,41 @@ local isDestroyed = false
 local gui = create("ScreenGui", {Name="ART HUB", ResetOnSpawn=false, IgnoreGuiInset=true, ZIndexBehavior=Enum.ZIndexBehavior.Sibling, DisplayOrder=80}, guiParent)
 local uiScale = create("UIScale", {Scale=menuSizePresets[state.menuSize].factor}, gui)
 
--- Функции, объявленные ЗАРАНЕЕ (без redefinition)
-local getViewportPx
-local computeMaxScale
-local applyWindowPosition
-local updateTheme
-local refreshLanguage
-local applyCornerRadius
-local applyMenuSize
-local refreshSizeUI
-local syncPaletteUI
-local refreshESP
-local stopRainbow
-local clearESP
-local stopActiveFling
-local stopFreeCam
-local stopSpectate
-local refreshSpectateList
-local freeCamToggle
-local flyToggle
-local noclipToggle
-local infJumpToggle
-local antiAfkToggle
-
-getViewportPx = function()
+-- ФУНКЦИИ: объявляем ПУСТЫМИ, назначаем позже
+local getViewportPx = function()
 	local cam = workspace.CurrentCamera; local vp = cam and cam.ViewportSize
 	if vp and vp.X > 0 and vp.Y > 0 then return vp end
 	return Vector2.new(1280, 720)
 end
-computeMaxScale = function()
+local computeMaxScale = function()
 	local vp = getViewportPx()
 	return math.min(math.max(vp.X-32,200)/MENU_W, math.max(vp.Y-32,200)/MENU_H)
 end
+local applyWindowPosition = function() end
+local updateTheme = function() end
+local refreshLanguage = function() end
+local applyCornerRadius = function(px) applyCornerRadiusGlobal(px) end
+local applyMenuSize = function(k)
+	if not menuSizePresets[k] then k = "Medium" end
+	state.menuSize = k
+	local pr = menuSizePresets[k]
+	local maxScale = computeMaxScale()
+	uiScale.Scale = maxScale * pr.factor
+	if applyWindowPosition then applyWindowPosition() end
+	applyCornerRadiusGlobal(state.cornerRadius)
+end
+local refreshSizeUI = function() end
+local syncPaletteUI = function() end
+local refreshESP = function() end
+local stopRainbow = function() end
+local clearESP = function() end
+local stopActiveFling = function() end
+local stopFreeCam = function() end
+local stopSpectate = function() end
+local refreshSpectateList = function() end
+local freeCamToggle, flyToggle, noclipToggle, infJumpToggle, antiAfkToggle
 
+-- УВЕДОМЛЕНИЯ
 local notifHolder = create("Frame", {Name="Notifications", AnchorPoint=Vector2.new(1,0), Position=UDim2.new(1,-18,0,68), Size=UDim2.new(0,320,0,260), BackgroundTransparency=1, ZIndex=200, Active=false}, gui)
 create("UIListLayout", {Padding=UDim.new(0,8), VerticalAlignment=Enum.VerticalAlignment.Top, HorizontalAlignment=Enum.HorizontalAlignment.Right, SortOrder=Enum.SortOrder.LayoutOrder}, notifHolder)
 local notifOrder = 0
@@ -356,6 +357,7 @@ local function notify(title, duration)
 	end)
 end
 
+-- MAIN
 local main = create("Frame", {Name="Main", AnchorPoint=Vector2.new(0.5,0.5), Position=UDim2.new(0.5,0,0.5,0), Size=UDim2.fromOffset(MENU_W, MENU_H), BackgroundColor3=Color3.new(1,1,1), BorderSizePixel=0, Active=false, ZIndex=10, ClipsDescendants=true}, gui)
 round(main, 18)
 local mainGradient = create("UIGradient", {Color=ColorSequence.new(colors.grad1, colors.grad2), Rotation=135}, main)
@@ -366,10 +368,10 @@ registerTheme(main, function(c) mainGradient.Color = ColorSequence.new(c.grad1, 
 local particleHolder = create("Frame", {Name="ParticleHolder", Size=UDim2.fromScale(1,1), BackgroundTransparency=1, Active=false, ClipsDescendants=true, ZIndex=50}, main)
 local particleConn, particleMode, particles = nil, nil, {}
 local function clearParticles()
-	if particleConn then particleConn:Disconnect(); particleConn = nil end
+	if particleConn then pcall(function() particleConn:Disconnect() end); particleConn = nil end
 	for i = #particles, 1, -1 do
 		local p = particles[i]
-		if p and p.obj and p.obj.Parent then p.obj:Destroy() end
+		if p and p.obj and p.obj.Parent then pcall(function() p.obj:Destroy() end) end
 		particles[i] = nil
 	end
 	table.clear(particles)
@@ -431,6 +433,7 @@ local function setParticleEffect(effect)
 	end)
 end
 
+-- HEADER
 local header = create("Frame", {Name="Header", Size=UDim2.new(1,0,0,60), BackgroundColor3=colors.panel, BorderSizePixel=0, Active=true, ZIndex=25, ClipsDescendants=true}, main)
 round(header, 16)
 local headerGrad = create("UIGradient", {Color=ColorSequence.new(colors.panel, colors.card), Rotation=0}, header)
@@ -461,6 +464,7 @@ local function refreshPinVisual()
 end
 registerTheme(pinButton, refreshPinVisual)
 
+-- BODY
 local body = create("Frame", {Name="Body", Position=UDim2.fromOffset(14,74), Size=UDim2.new(1,-28,1,-88), BackgroundTransparency=1, Active=false, ZIndex=15}, main)
 local sidebar = create("Frame", {Name="Sidebar", Size=UDim2.new(0,184,1,0), BackgroundColor3=colors.panel, BackgroundTransparency=0.12, BorderSizePixel=0, Active=false, ZIndex=30}, body)
 round(sidebar, 14)
@@ -469,6 +473,7 @@ registerTheme(sidebar, function(c) tween(sidebar, 0.25, {BackgroundColor3=c.pane
 create("UIListLayout", {Padding=UDim.new(0,6), SortOrder=Enum.SortOrder.LayoutOrder}, sidebar)
 create("UIPadding", {PaddingTop=UDim.new(0,12), PaddingLeft=UDim.new(0,10), PaddingRight=UDim.new(0,10), PaddingBottom=UDim.new(0,12)}, sidebar)
 local sideTitle = create("TextLabel", {Size=UDim2.new(1,0,0,24), BackgroundTransparency=1, Text="ART HUB", TextColor3=colors.text, Font=Enum.Font.GothamBlack, TextSize=16, TextXAlignment=Enum.TextXAlignment.Left, LayoutOrder=0, ZIndex=33, Active=false}, sidebar)
+
 local textObjects = {}
 
 local content = create("Frame", {Name="Content", Position=UDim2.new(0,196,0,0), Size=UDim2.new(1,-196,1,0), BackgroundTransparency=1, Active=false, ZIndex=18}, body)
@@ -738,7 +743,7 @@ bindState("noclip", false, {validate=function(v) return type(v)=="boolean" end, 
 noclipToggle = makeToggle(abilities, "noclip", function(e) if e then startNoClip() else stopNoClip() end; if triggerAutoSave then pcall(triggerAutoSave) end end, state.noclip)
 configBindings.noclip = {setUI=function(v) if noclipToggle.Set then noclipToggle.Set(v == true) end end}
 
--- INFINITE JUMP (переписан)
+-- Infinite Jump
 local ijConn, ijHoldConn = nil, nil
 local lastJump, jumpHeld = 0, false
 local function stopInfJump()
@@ -759,17 +764,13 @@ local function startInfJump()
 	stopInfJump()
 	ijConn = UserInputService.JumpRequest:Connect(function()
 		if isDestroyed or not state.infJump then return end
-		if os.clock() - lastJump >= 0.1 then
-			lastJump = os.clock(); jumpHeld = true; tryJump()
-		end
+		if os.clock() - lastJump >= 0.1 then lastJump = os.clock(); jumpHeld = true; tryJump() end
 	end)
 	ijHoldConn = RunService.Heartbeat:Connect(function()
 		if isDestroyed or not state.infJump or state.infJumpMode ~= "Hold" then return end
 		local h = getHumanoid(); if not h then return end
 		local holding = h.Jump or UserInputService:IsKeyDown(Enum.KeyCode.Space) or jumpHeld
-		if holding and os.clock() - lastJump >= 0.12 then
-			lastJump = os.clock(); tryJump()
-		end
+		if holding and os.clock() - lastJump >= 0.12 then lastJump = os.clock(); tryJump() end
 	end)
 end
 trackConn(UserInputService.InputEnded:Connect(function(i)
@@ -1110,10 +1111,10 @@ do
 		end))
 		return {fill=fill, setV=function(v) fill.Size=UDim2.new(v,0,1,0); knob.Position=UDim2.new(v,0,0.5,0) end}
 	end
-	local satRow = makePalSlider(1, "sat", function() return state.espSat end, function(v) state.espSat=v; if syncPaletteUI then syncPaletteUI() end end)
-	local valRow = makePalSlider(2, "val", function() return state.espVal end, function(v) state.espVal=v; if syncPaletteUI then syncPaletteUI() end end)
+	local satRow = makePalSlider(1, "sat", function() return state.espSat end, function(v) state.espSat=v; syncPaletteUI() end)
+	local valRow = makePalSlider(2, "val", function() return state.espVal end, function(v) state.espVal=v; syncPaletteUI() end)
 
-	local function syncPreview()
+	syncPaletteUI = function()
 		if isDestroyed then return end
 		state.espHue = math.clamp(state.espHue, 0, 1)
 		state.espSat = math.clamp(state.espSat, 0, 1)
@@ -1133,14 +1134,13 @@ do
 		if r > 0 then hueMarker.Position = UDim2.new(0.5, math.cos(ang)*r, 0.5, math.sin(ang)*r) end
 		for m in pairs(espHighlights) do updH(m) end
 	end
-	syncPaletteUI = syncPreview
 
 	trackConn(hueBar.InputBegan:Connect(function(i)
 		if i.UserInputType ~= Enum.UserInputType.MouseButton1 and i.UserInputType ~= Enum.UserInputType.Touch then return end
 		local abs = hueBar.AbsolutePosition; local size = hueBar.AbsoluteSize
 		activeSlider = function(x)
 			state.espHue = math.clamp((x - abs.X) / math.max(size.X,1), 0, 1)
-			syncPreview()
+			syncPaletteUI()
 		end
 		activeSlider(i.Position.X)
 	end))
@@ -1156,7 +1156,7 @@ do
 			local dx, dy = i.Position.X - cx, i.Position.Y - cy
 			local ang = math.atan2(dy, dx)
 			state.espHue = (ang / (math.pi*2)) % 1
-			syncPreview()
+			syncPaletteUI()
 		end
 	end))
 	trackConn(UserInputService.InputChanged:Connect(function(i)
@@ -1166,7 +1166,7 @@ do
 		local dx, dy = i.Position.X - cx, i.Position.Y - cy
 		local ang = math.atan2(dy, dx)
 		state.espHue = (ang / (math.pi*2)) % 1
-		syncPreview()
+		syncPaletteUI()
 	end))
 	trackConn(UserInputService.InputEnded:Connect(function(i)
 		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then circleDrag = false end
@@ -1179,15 +1179,15 @@ do
 		if e then
 			rbConn = RunService.RenderStepped:Connect(function()
 				if isDestroyed then stopRainbow(); return end
-				state.espHue = (os.clock()*0.14) % 1; if syncPaletteUI then syncPaletteUI() end
+				state.espHue = (os.clock()*0.14) % 1; syncPaletteUI()
 			end)
 		end
 	end
 	local rbt = makeToggle(card, "espRainbow", function(e) setRB(e); if triggerAutoSave then pcall(triggerAutoSave) end end, false)
 	bindState("espRainbow", false, {get=function() return rbEn end, apply=function(v) rbt.Set(v == true) end})
-	bindState("espHue", 0.56, {clampMin=0, clampMax=1, apply=syncPreview})
-	bindState("espSat", 0.85, {clampMin=0, clampMax=1, apply=syncPreview})
-	bindState("espVal", 1, {clampMin=0, clampMax=1, apply=syncPreview})
+	bindState("espHue", 0.56, {clampMin=0, clampMax=1, apply=syncPaletteUI})
+	bindState("espSat", 0.85, {clampMin=0, clampMax=1, apply=syncPaletteUI})
+	bindState("espVal", 1, {clampMin=0, clampMax=1, apply=syncPaletteUI})
 
 	local acc = 0
 	trackConn(RunService.RenderStepped:Connect(function(dt)
@@ -1266,7 +1266,7 @@ do
 		end
 		polishButton(b, {pressScale=0.95, hoverScale=1.04, ripple=false})
 		tbtns[name] = {btn=b, stroke=cardStroke, dot=dot}
-		trackConn(b.Activated:Connect(function() state.theme=name; if updateTheme then updateTheme() end; if triggerAutoSave then pcall(triggerAutoSave) end end))
+		trackConn(b.Activated:Connect(function() state.theme=name; updateTheme(); if triggerAutoSave then pcall(triggerAutoSave) end end))
 	end
 
 	updateTheme = function()
@@ -1335,7 +1335,6 @@ do
 		trackConn(b.Activated:Connect(function() applyMenuSize(k); if triggerAutoSave then pcall(triggerAutoSave) end end))
 	end
 	bindState("menuSize", "Medium", {validate=function(v) return menuSizePresets[v] ~= nil end, apply=applyMenuSize})
-	updateTheme()
 end
 
 -- CONFIG MANAGER
@@ -1667,4 +1666,4 @@ applySpeed(); applyJump(); applyFlySpeed()
 mainScale.Scale = 0.78; main.BackgroundTransparency = 0.85
 tween(mainScale, 0.34, {Scale=1}, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 tween(main, 0.3, {BackgroundTransparency=0}, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-print("ART HUB v10.1 loaded successfully")
+print("ART HUB v10.0.1 loaded successfully")
