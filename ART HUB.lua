@@ -53,7 +53,7 @@ local function tween(obj, duration, props, style, dir)
 	if not obj or not obj.Parent then return end
 	local t = TweenService:Create(
 		obj,
-		TweenInfo.new(duration or 0.24, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out),
+		TweenInfo.new(duration or 0.28, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out),
 		props
 	)
 	t:Play()
@@ -69,7 +69,7 @@ local function polishButton(button, opts)
 
 	local function applyVisual()
 		local targetScale = pressed and pressScale or (hovered and (opts.hoverScale or 1.015) or 1)
-		tween(sc, pressed and 0.1 or 0.24, {Scale = targetScale}, Enum.EasingStyle.Quint)
+		tween(sc, pressed and 0.1 or 0.22, {Scale = targetScale}, Enum.EasingStyle.Quint)
 		if hoverAlpha then
 			local baseT = button:GetAttribute("BaseTransparency")
 			if type(baseT) ~= "number" then baseT = button.BackgroundTransparency end
@@ -129,7 +129,7 @@ local translations = {
 		notifServerHopFail="Could not hop server in this environment",
 		appearance="APPEARANCE", theme="Theme", language="Language",
 		cornerRadius="Corner radius",
-		on="ON", off="OFF", reset="RESET", interface="Menu size (10-60-200)",
+		on="ON", off="OFF", reset="RESET", interface="INTERFACE",
 		espEnabled="Enable ESP", espPlayers="Players", espNPCs="NPCs",
 		espFill="Fill opacity", espOutline="Outline opacity",
 		espPalette="Color palette", espRainbow="Rainbow chams",
@@ -175,7 +175,7 @@ local translations = {
 		notifServerHopFail="Не удалось сменить сервер в этом плейсе",
 		appearance="ОФОРМЛЕНИЕ", theme="Тема", language="Язык",
 		cornerRadius="Закругление углов",
-		on="ВКЛ", off="ВЫКЛ", reset="СБРОС", interface="Размер меню (10-60-200)",
+		on="ВКЛ", off="ВЫКЛ", reset="СБРОС", interface="ИНТЕРФЕЙС",
 		espEnabled="Включить ESP", espPlayers="Игроки", espNPCs="NPC",
 		espFill="Непрозрачность заливки", espOutline="Непрозрачность контура",
 		espPalette="Палитра цвета", espRainbow="Радужные чамсы",
@@ -193,7 +193,7 @@ local translations = {
 }
 
 local state = {
-	language="Russian", theme="Electric", menuSize=82, cornerRadius=12,
+	language="Russian", theme="Electric", cornerRadius=12,
 	windowPinned=false,
 	speed=16, jump=50, flySpeed=80, flying=false, noclip=false,
 	infJump=false, infJumpMode="Tap", antiAfk=false,
@@ -307,7 +307,7 @@ local main = create("Frame", {
 	Size=UDim2.fromOffset(820, 530), BackgroundColor3=colors.bg, BorderSizePixel=0, ClipsDescendants=false, ZIndex=10
 }, gui)
 round(main, 16)
-local mainScale = create("UIScale", {Scale=0.96}, main)
+local mainScale = create("UIScale", {Scale=1}, main)
 local mainStroke = stroke(main, colors.border, 0.45, 1.2)
 registerTheme(main, function(c) tween(main, 0.24, {BackgroundColor3 = c.bg}); tween(mainStroke, 0.24, {Color = c.border}) end)
 
@@ -452,9 +452,7 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 
--- Универсальный слайдер с ручным вводом числа по клику на значение
-local function makeSlider(parent, key, getValue, setValue, defaultValue, maxValue, minValue, opts)
-	opts = opts or {}
+local function makeSlider(parent, key, getValue, setValue, defaultValue, maxValue, minValue)
 	minValue, maxValue = minValue or 0, maxValue or 500
 	local span = math.max(maxValue - minValue, 1)
 	local row = create("Frame", {Size=UDim2.new(1, 0, 0, 62), BackgroundTransparency=1}, parent)
@@ -480,73 +478,26 @@ local function makeSlider(parent, key, getValue, setValue, defaultValue, maxValu
 
 	local track = create("Frame", {Position=UDim2.fromOffset(0, 38), Size=UDim2.new(1, 0, 0, 6), BackgroundColor3=colors.card, BorderSizePixel=0}, row)
 	round(track, 8); registerTheme(track, function(c) track.BackgroundColor3 = c.card end)
-
-	local function valueToFraction(n)
-		if opts.splitMid and opts.splitMin and opts.splitMax then
-			local midVal = opts.splitMid
-			local minVal = opts.splitMin
-			local maxVal = opts.splitMax
-			if n <= midVal then
-				return math.clamp((n - minVal) / math.max(midVal - minVal, 1), 0, 1) * 0.5
-			else
-				return 0.5 + math.clamp((n - midVal) / math.max(maxVal - midVal, 1), 0, 1) * 0.5
-			end
-		end
-		return math.clamp((n - minValue) / span, 0, 1)
-	end
-
-	local function fractionToValue(f)
-		f = math.clamp(f, 0, 1)
-		if opts.splitMid and opts.splitMin and opts.splitMax then
-			if f <= 0.5 then
-				return opts.splitMin + (f / 0.5) * (opts.splitMid - opts.splitMin)
-			else
-				return opts.splitMid + ((f - 0.5) / 0.5) * (opts.splitMax - opts.splitMid)
-			end
-		end
-		return minValue + f * span
-	end
-
-	local startFrac = valueToFraction(getValue())
-	local fill = create("Frame", {Size=UDim2.new(startFrac, 0, 1, 0), BackgroundColor3=colors.accent, BorderSizePixel=0}, track)
+	local fraction = math.clamp((getValue() - minValue) / span, 0, 1)
+	local fill = create("Frame", {Size=UDim2.new(fraction, 0, 1, 0), BackgroundColor3=colors.accent, BorderSizePixel=0}, track)
 	round(fill, 8); registerTheme(fill, function(c) fill.BackgroundColor3 = c.accent end)
-	local knob = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(startFrac, 0, 0.5, 0), Size=UDim2.fromOffset(16, 16), BackgroundColor3=Color3.new(1,1,1), ZIndex=3}, track)
+	local knob = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(fraction, 0, 0.5, 0), Size=UDim2.fromOffset(16, 16), BackgroundColor3=Color3.new(1,1,1), ZIndex=3}, track)
 	round(knob, 20)
 
-	if opts.splitMid then
-		for _, frac in ipairs({0, 0.5, 1}) do
-			local dot = create("Frame", {
-				AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.new(frac, 0, 0.5, 0),
-				Size=UDim2.fromOffset(frac == 0.5 and 12 or 10, frac == 0.5 and 12 or 10),
-				BackgroundColor3=frac == 0.5 and colors.accent or colors.text,
-				BorderSizePixel=0, ZIndex=2
-			}, track)
-			round(dot, 999, true)
-			stroke(dot, colors.bg, 0.2, 1.5)
-		end
-	end
-
 	local function applyNumeric(n, animate)
-		local cap = opts.getMax and opts.getMax() or maxValue
-		n = math.clamp(math.floor(n + 0.5), minValue, cap)
-		setValue(n)
-		valueBox.Text = tostring(n)
-		local f = valueToFraction(n)
+		n = math.clamp(math.floor(n + 0.5), minValue, maxValue)
+		setValue(n); valueBox.Text = tostring(n)
+		local f = (n - minValue) / span
 		if animate then
-			tween(fill, 0.12, {Size=UDim2.new(f, 0, 1, 0)})
-			tween(knob, 0.12, {Position=UDim2.new(f, 0, 0.5, 0)})
+			tween(fill, 0.12, {Size=UDim2.new(f, 0, 1, 0)}); tween(knob, 0.12, {Position=UDim2.new(f, 0, 0.5, 0)})
 		else
-			fill.Size = UDim2.new(f, 0, 1, 0)
-			knob.Position = UDim2.new(f, 0, 0.5, 0)
+			fill.Size = UDim2.new(f, 0, 1, 0); knob.Position = UDim2.new(f, 0, 0.5, 0)
 		end
 	end
-
 	local function updateFromX(x)
 		local width = math.max(track.AbsoluteSize.X, 1)
-		local f = math.clamp((x - track.AbsolutePosition.X) / width, 0, 1)
-		applyNumeric(fractionToValue(f), true)
+		applyNumeric(minValue + math.clamp((x - track.AbsolutePosition.X) / width, 0, 1) * span, true)
 	end
-
 	track.InputBegan:Connect(function(input)
 		if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
 			activeSlider = updateFromX; tween(knob, 0.12, {Size=UDim2.fromOffset(19, 19)}); updateFromX(input.Position.X)
@@ -557,29 +508,16 @@ local function makeSlider(parent, key, getValue, setValue, defaultValue, maxValu
 			tween(knob, 0.18, {Size=UDim2.fromOffset(16, 16)})
 		end
 	end)
-
 	valueBox.FocusLost:Connect(function()
 		local parsed = tonumber(valueBox.Text)
-		if parsed then
-			applyNumeric(parsed, false)
-			triggerAutoSave()
-		else
-			valueBox.Text = tostring(getValue())
-		end
+		if parsed then applyNumeric(parsed, false); triggerAutoSave() else valueBox.Text = tostring(getValue()) end
 	end)
-
 	reset.MouseButton1Click:Connect(function() applyNumeric(defaultValue, true); triggerAutoSave() end)
-
-	return {
-		Set = function(n)
-			local cap = opts.getMax and opts.getMax() or maxValue
-			n = math.clamp(math.floor(n + 0.5), minValue, cap)
-			valueBox.Text = tostring(n)
-			local f = valueToFraction(n)
-			fill.Size = UDim2.new(f, 0, 1, 0)
-			knob.Position = UDim2.new(f, 0, 0.5, 0)
-		end
-	}
+	return {Set=function(n)
+		n = math.clamp(math.floor(n + 0.5), minValue, maxValue)
+		valueBox.Text = tostring(n); local f = (n - minValue) / span
+		fill.Size = UDim2.new(f, 0, 1, 0); knob.Position = UDim2.new(f, 0, 0.5, 0)
+	end}
 end
 
 local function makeToggle(parent, key, callback, initial)
@@ -641,14 +579,9 @@ local function bindSlider(parent, key, opts)
 	local minV, maxV, def = opts.min or 0, opts.max or 500, opts.default or 0
 	bindState(key, def, {clampMin=minV, clampMax=maxV, apply=opts.onChange})
 	local ctrl = makeSlider(parent, key, function() return state[key] end, function(v)
-		local cap = opts.getMax and opts.getMax() or maxV
-		state[key] = math.clamp(v, minV, cap)
-		if opts.onChange then opts.onChange(state[key]) end
-	end, def, maxV, minV, opts)
-	configBindings[key] = {setUI=function(v)
-		local cap = opts.getMax and opts.getMax() or maxV
-		ctrl.Set(math.clamp(v, minV, cap))
-	end}
+		state[key] = math.clamp(v, minV, maxV); if opts.onChange then opts.onChange(state[key]) end
+	end, def, maxV, minV)
+	configBindings[key] = {setUI=function(v) ctrl.Set(math.clamp(v, minV, maxV)) end}
 	return ctrl
 end
 
@@ -970,7 +903,6 @@ local function stopActiveFling(silent)
 	if activeFlingCleanup then local fn = activeFlingCleanup; activeFlingCleanup = nil; fn(silent) end
 end
 
--- Точный флинг ровно в центре цели
 local function flingPlayer(targetPlayer)
 	if not targetPlayer or targetPlayer == player then return end
 	local myChar, myRoot, myHum = player.Character, getRoot(), getHumanoid()
@@ -1069,9 +1001,7 @@ refreshSpectateList = function()
 	for _, p in ipairs(Players:GetPlayers()) do
 		if p ~= player then
 			local hay = ((p.DisplayName or "") .. " " .. p.Name):lower()
-			if q == "" or hay:find(q, 1, true) then
-				list[#list + 1] = p
-			end
+			if q == "" or hay:find(q, 1, true) then list[#list + 1] = p end
 		end
 	end
 	table.sort(list, function(a, b) return a.Name:lower() < b.Name:lower() end)
@@ -1101,11 +1031,7 @@ refreshSpectateList = function()
 	refreshPlayerStatus()
 end
 
-searchBox:GetPropertyChangedSignal("Text"):Connect(function()
-	playerSearchQuery = searchBox.Text
-	refreshSpectateList()
-end)
-
+searchBox:GetPropertyChangedSignal("Text"):Connect(function() playerSearchQuery = searchBox.Text; refreshSpectateList() end)
 Players.PlayerAdded:Connect(refreshSpectateList)
 Players.PlayerRemoving:Connect(function(p)
 	if selectedPlayer == p then selectedPlayer = nil end
@@ -1156,9 +1082,7 @@ local function clearESP() for m, h in pairs(espHighlights) do if h.Parent then h
 local function scanESP()
 	for _, p in ipairs(Players:GetPlayers()) do if p ~= player and p.Character then addESP(p.Character) end end
 	if state.espNPCs then
-		for _, obj in ipairs(workspace:GetChildren()) do
-			if obj:IsA("Model") and validESPModel(obj) then addESP(obj) end
-		end
+		for _, obj in ipairs(workspace:GetChildren()) do if obj:IsA("Model") and validESPModel(obj) then addESP(obj) end end
 	end
 end
 local function refreshESP()
@@ -1311,10 +1235,7 @@ local function updateTheme()
 	colors = getColors()
 	local alive = {}
 	for _, item in ipairs(themeBindings) do
-		if item.obj and item.obj.Parent then
-			pcall(item.fn, colors)
-			alive[#alive + 1] = item
-		end
+		if item.obj and item.obj.Parent then pcall(item.fn, colors); alive[#alive + 1] = item end
 	end
 	themeBindings = alive
 	refreshNavColors()
@@ -1361,35 +1282,12 @@ local function applyCornerRadius(px)
 	for _, item in ipairs(cornerObjects) do
 		local c = item.corner
 		if c.Parent and not item.locked then
-			local target = math.clamp(math.floor(item.base * ratio + 0.5), 0, 30)
-			c.CornerRadius = UDim.new(0, target)
+			c.CornerRadius = UDim.new(0, math.clamp(math.floor(item.base * ratio + 0.5), 0, 30))
 		end
 	end
 end
 
 local scaleSection = section(settingsPage, "interface")
-local launcher
-local clampLauncherToScreen = function() end
-local positionTopbarLauncher = function() end
-local menuSizeSlider
-
-local function getMaxMenuSize()
-	return UserInputService.TouchEnabled and 60 or 200
-end
-
-local function applyMenuSize(sizeVal)
-	local capped = math.clamp(math.floor(sizeVal + 0.5), 10, getMaxMenuSize())
-	state.menuSize = capped
-	-- 60 = базовый комфортный масштаб 0.82 (10 -> ~0.18, 200 -> ~1.65)
-	uiScale.Scale = math.clamp(capped / 73.17, 0.14, 2.75)
-end
-
-menuSizeSlider = bindSlider(scaleSection, "interface", {
-	default=82, min=10, max=200,
-	splitMin=10, splitMid=60, splitMax=200,
-	getMax=getMaxMenuSize,
-	onChange=function(v) applyMenuSize(v) end
-})
 bindSlider(scaleSection, "cornerRadius", {default=12, min=0, max=30, onChange=applyCornerRadius})
 
 -- === CONFIGS ===
@@ -1436,7 +1334,7 @@ local function applyConfig(data, name, showNotif)
 	if type(data) ~= "table" then return end
 	if showNotif then notify(tr("notifLoadingConfig", name or selectedConfig), 1.4) end
 	for k, entry in pairs(configSchema) do if k ~= "freeCam" and data[k] ~= nil then pcall(entry.set, data[k]) end end
-	syncPaletteUI(true); refreshESP(); updateTheme(); refreshLanguage(); applyMenuSize(state.menuSize); applyCornerRadius(state.cornerRadius); refreshPinVisual()
+	syncPaletteUI(true); refreshESP(); updateTheme(); refreshLanguage(); applyCornerRadius(state.cornerRadius); refreshPinVisual()
 	if refreshConfigList then refreshConfigList() end
 	if showNotif then task.delay(0.3, function() notify(tr("notifConfigLoaded", name or selectedConfig), 2.0) end) end
 end
@@ -1477,7 +1375,7 @@ end
 
 -- === TOPBAR LAUNCHER ===
 local launcherGui = create("ScreenGui", {Name="ARTHUB_TopbarGui", ResetOnSpawn=false, IgnoreGuiInset=true, ZIndexBehavior=Enum.ZIndexBehavior.Sibling, DisplayOrder=120}, playerGui)
-launcher = create("TextButton", {
+local launcher = create("TextButton", {
 	Name="ARTHUB_Launcher", AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.fromOffset(210, 28), Size=UDim2.fromOffset(38, 38),
 	BackgroundColor3=colors.panel, BackgroundTransparency=0.14, Text="A", TextColor3=colors.text, Font=Enum.Font.GothamBlack, TextSize=16, Visible=false, AutoButtonColor=false, ZIndex=125
 }, launcherGui)
@@ -1488,8 +1386,7 @@ registerTheme(launcher, function(c) tween(launcher, 0.2, {BackgroundColor3 = c.p
 local launcherMovable, launcherHasCustomPos, launcherPosPx = true, false, Vector2.new(210, 28)
 local function getViewportPx() local cam = workspace.CurrentCamera; return cam and cam.ViewportSize or Vector2.new(1280, 720) end
 
-clampLauncherToScreen = function()
-	if not launcher then return end
+local function clampLauncherToScreen()
 	local vp = getViewportPx()
 	local radius = math.max(launcher.AbsoluteSize.X * 0.5, 20)
 	local pad = 6
@@ -1518,8 +1415,7 @@ local function measureTopbarButtonsRightPx()
 	return maxRight
 end
 
-positionTopbarLauncher = function()
-	if not launcher then return end
+local function positionTopbarLauncher()
 	local insetMin, insetMax = Vector2.zero, Vector2.zero
 	pcall(function() insetMin, insetMax = GuiService:GetGuiInset() end)
 	local barH = math.max(insetMax.Y - insetMin.Y, 36)
@@ -1531,25 +1427,49 @@ positionTopbarLauncher = function()
 	clampLauncherToScreen()
 end
 
--- === DRAG & АНИМАЦИЯ ===
-local isAnimatingMenu, userOffset = false, Vector2.zero
-local function getCenteredMainPos()
-	local s = math.max(uiScale.Scale, 0.01)
+-- === DRAG & ПЛАВНОЕ СВОРАЧИВАНИЕ ===
+local isAnimatingMenu = false
+local hasCustomWindowPos = false
+local windowCenterPx = nil
+
+local function getDefaultWindowCenter()
 	local vp = getViewportPx()
-	return UDim2.fromOffset((vp.X * 0.5 + userOffset.X) / s, (vp.Y * 0.5 + userOffset.Y) / s)
+	return Vector2.new(vp.X * 0.5, vp.Y * 0.5)
 end
 
-local function setDescendantFade(alpha)
+local function clampWindowCenter(px)
+	local vp = getViewportPx()
+	local s = uiScale.Scale
+	local halfW = (820 * s) * 0.5
+	local halfH = (530 * s) * 0.5
+	local pad = 12
+	local minX = math.min(vp.X * 0.5, halfW + pad)
+	local minY = math.min(vp.Y * 0.5, halfH + pad)
+	return Vector2.new(
+		math.clamp(px.X, minX, math.max(minX, vp.X - halfW - pad)),
+		math.clamp(px.Y, minY, math.max(minY, vp.Y - halfH - pad))
+	)
+end
+
+local function applyWindowPosition()
+	local center = hasCustomWindowPos and windowCenterPx or getDefaultWindowCenter()
+	center = clampWindowCenter(center)
+	if hasCustomWindowPos then windowCenterPx = center end
+	local s = math.max(uiScale.Scale, 0.01)
+	main.Position = UDim2.fromOffset(center.X / s, center.Y / s)
+end
+
+local function setDescendantTransparency(alpha)
 	for _, d in ipairs(main:GetDescendants()) do
 		if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
 			local base = d:GetAttribute("BaseTextT"); if type(base) ~= "number" then base = d.TextTransparency; d:SetAttribute("BaseTextT", base) end
-			tween(d, 0.22, {TextTransparency = math.clamp(base + alpha * (1 - base), 0, 1)}, Enum.EasingStyle.Sine)
+			d.TextTransparency = math.clamp(base + alpha * (1 - base), 0, 1)
 		elseif d:IsA("ImageLabel") or d:IsA("ImageButton") then
 			local base = d:GetAttribute("BaseImgT"); if type(base) ~= "number" then base = d.ImageTransparency; d:SetAttribute("BaseImgT", base) end
-			tween(d, 0.22, {ImageTransparency = math.clamp(base + alpha * (1 - base), 0, 1)}, Enum.EasingStyle.Sine)
+			d.ImageTransparency = math.clamp(base + alpha * (1 - base), 0, 1)
 		elseif d:IsA("UIStroke") then
 			local base = d:GetAttribute("BaseStrokeT"); if type(base) ~= "number" then base = d.Transparency; d:SetAttribute("BaseStrokeT", base) end
-			tween(d, 0.22, {Transparency = math.clamp(base + alpha * (1 - base), 0, 1)}, Enum.EasingStyle.Sine)
+			d.Transparency = math.clamp(base + alpha * (1 - base), 0, 1)
 		end
 	end
 end
@@ -1561,23 +1481,33 @@ pinButton.MouseButton1Click:Connect(function()
 	triggerAutoSave()
 end)
 
+-- Плавное перетаскивание главного окна за шапку (с учётом фиксации)
 do
-	local dragging, dragStart, startOffset = false, nil, Vector2.zero
+	local dragging, dragStartPos, dragStartCenter = false, Vector2.zero, Vector2.zero
 	header.InputBegan:Connect(function(input)
 		if isAnimatingMenu or state.windowPinned then return end
 		if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
-			dragging, dragStart, startOffset = true, input.Position, userOffset
-			input.Changed:Connect(function() if input.UserInputState==Enum.UserInputState.End then dragging = false end end)
+			dragging = true
+			dragStartPos = Vector2.new(input.Position.X, input.Position.Y)
+			dragStartCenter = hasCustomWindowPos and windowCenterPx or getDefaultWindowCenter()
 		end
 	end)
 	UserInputService.InputChanged:Connect(function(input)
-		if dragging and not state.windowPinned and (input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch) then
-			userOffset = startOffset + (input.Position - dragStart)
-			main.Position = getCenteredMainPos()
+		if not dragging or state.windowPinned then return end
+		if input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch then
+			hasCustomWindowPos = true
+			windowCenterPx = clampWindowCenter(dragStartCenter + (Vector2.new(input.Position.X, input.Position.Y) - dragStartPos))
+			applyWindowPosition()
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+			dragging = false
 		end
 	end)
 end
 
+-- Кнопка A: зажатие переключает подвижность, короткий клик плавно открывает меню из кнопки
 do
 	local activeInput, pressOrigin, dragOriginPx = nil, Vector2.zero, Vector2.zero
 	local movedEnough, holdToken, holdToggledThisPress = false, 0, false
@@ -1614,43 +1544,78 @@ do
 		local wasDrag, wasHoldToggle = movedEnough, holdToggledThisPress
 		activeInput = nil; holdToken += 1
 		if wasDrag or wasHoldToggle or isAnimatingMenu then return end
+
 		isAnimatingMenu = true
 		positionTopbarLauncher()
-		local ls = launcher:FindFirstChildOfClass("UIScale")
-		if ls then tween(ls, 0.1, {Scale = 0.9}, Enum.EasingStyle.Quad) end
-		task.delay(0.08, function()
-			launcher.Visible = false; applyMenuSize(state.menuSize)
-			local s = math.max(uiScale.Scale, 0.01)
-			local lPos = launcher.AbsolutePosition + launcher.AbsoluteSize * 0.5
-			main.Position = UDim2.fromOffset(lPos.X / s, lPos.Y / s)
-			mainScale.Scale, main.BackgroundTransparency, main.Visible = 0.14, 1, true
-			tween(mainScale, 0.38, {Scale = 1}, Enum.EasingStyle.Quint)
-			tween(main, 0.32, {BackgroundTransparency = 0}, Enum.EasingStyle.Sine)
-			setDescendantFade(0)
-			local openTween = tween(main, 0.38, {Position = getCenteredMainPos()}, Enum.EasingStyle.Quint)
-			local function done() main.Position = getCenteredMainPos(); isAnimatingMenu = false end
-			if openTween then openTween.Completed:Connect(done) else done() end
+		local s = math.max(uiScale.Scale, 0.01)
+		local targetCenter = hasCustomWindowPos and clampWindowCenter(windowCenterPx) or getDefaultWindowCenter()
+		local startPos = UDim2.fromOffset(launcherPosPx.X / s, launcherPosPx.Y / s)
+		local endPos = UDim2.fromOffset(targetCenter.X / s, targetCenter.Y / s)
+
+		launcher.Visible = false
+		main.Position = startPos
+		main.BackgroundTransparency = 0.85
+		mainScale.Scale = 0.08
+		setDescendantTransparency(1)
+		main.Visible = true
+
+		local alphaProxy = Instance.new("NumberValue")
+		alphaProxy.Value = 1
+		local fadeTween = TweenService:Create(alphaProxy, TweenInfo.new(0.28, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {Value = 0})
+		local fadeConn = fadeTween:GetPropertyChangedSignal("Value"):Connect(function()
+			setDescendantTransparency(alphaProxy.Value)
 		end)
+		fadeTween:Play()
+
+		tween(main, 0.42, {Position = endPos, BackgroundTransparency = 0}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+		local openScale = tween(mainScale, 0.42, {Scale = 1}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+
+		local function done()
+			fadeConn:Disconnect()
+			alphaProxy:Destroy()
+			setDescendantTransparency(0)
+			applyWindowPosition()
+			isAnimatingMenu = false
+		end
+		if openScale then openScale.Completed:Connect(done) else done() end
 	end)
 end
 
+-- Плавное сворачивание прямо в кнопку A единым движением
 minimize.MouseButton1Click:Connect(function()
 	if isAnimatingMenu or not main.Visible then return end
-	isAnimatingMenu = true; positionTopbarLauncher()
+	isAnimatingMenu = true
+	positionTopbarLauncher()
+
 	local s = math.max(uiScale.Scale, 0.01)
-	local lPos = launcher.AbsolutePosition + launcher.AbsoluteSize * 0.5
-	tween(mainScale, 0.36, {Scale = 0.14}, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
-	local moveTween = tween(main, 0.36, {Position = UDim2.fromOffset(lPos.X / s, lPos.Y / s)}, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
-	tween(main, 0.3, {BackgroundTransparency = 1}, Enum.EasingStyle.Sine, Enum.EasingDirection.In)
-	setDescendantFade(1)
+	local targetPos = UDim2.fromOffset(launcherPosPx.X / s, launcherPosPx.Y / s)
+
+	local alphaProxy = Instance.new("NumberValue")
+	alphaProxy.Value = 0
+	local fadeTween = TweenService:Create(alphaProxy, TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {Value = 1})
+	local fadeConn = fadeTween:GetPropertyChangedSignal("Value"):Connect(function()
+		setDescendantTransparency(alphaProxy.Value)
+	end)
+	fadeTween:Play()
+
+	tween(main, 0.4, {Position = targetPos, BackgroundTransparency = 0.9}, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+	local closeScale = tween(mainScale, 0.4, {Scale = 0.08}, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+
 	local function finish()
-		main.Visible, main.Position, main.BackgroundTransparency = false, getCenteredMainPos(), 0
-		setDescendantFade(0); positionTopbarLauncher(); launcher.Visible = true
+		fadeConn:Disconnect()
+		alphaProxy:Destroy()
+		main.Visible = false
+		main.BackgroundTransparency = 0
+		mainScale.Scale = 1
+		setDescendantTransparency(0)
+		applyWindowPosition()
+		positionTopbarLauncher()
+		launcher.Visible = true
 		local ls = launcher:FindFirstChildOfClass("UIScale")
-		if ls then ls.Scale = 1.12; tween(ls, 0.24, {Scale = 1}, Enum.EasingStyle.Quint) end
+		if ls then ls.Scale = 0.65; tween(ls, 0.24, {Scale = 1}, Enum.EasingStyle.Quint) end
 		isAnimatingMenu = false
 	end
-	if moveTween then moveTween.Completed:Connect(finish) else finish() end
+	if closeScale then closeScale.Completed:Connect(finish) else finish() end
 end)
 
 player.CharacterAdded:Connect(function(char)
@@ -1664,11 +1629,17 @@ player.CharacterAdded:Connect(function(char)
 	end)
 end)
 
+local function fitViewport()
+	local vp = getViewportPx()
+	uiScale.Scale = math.clamp(math.min((vp.X - 28) / 820, (vp.Y - 40) / 530), 0.4, UserInputService.TouchEnabled and 0.85 or 1)
+	applyWindowPosition()
+	clampLauncherToScreen()
+end
+
 switchPage("Player")
-updateTheme(); refreshLanguage(); syncPaletteUI(true); applyCornerRadius(state.cornerRadius); applyFOV(state.fov); applyMenuSize(state.menuSize); refreshPinVisual()
-main.Position = getCenteredMainPos()
+updateTheme(); refreshLanguage(); syncPaletteUI(true); applyCornerRadius(state.cornerRadius); applyFOV(state.fov); fitViewport()
 refreshSpectateList()
-tween(mainScale, 0.34, {Scale = 1}, Enum.EasingStyle.Quint)
+if workspace.CurrentCamera then workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitViewport) end
 pcall(function() GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(positionTopbarLauncher) end)
 task.spawn(function()
 	while gui and gui.Parent do
