@@ -1,3 +1,9 @@
+--[[
+	ART HUB — Delta-compatible build
+	Полный скрипт, все [DELTA FIX] внутри.
+	Заканчивается на: print("ART HUB loaded successfully")
+]]
+
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -7,25 +13,39 @@ local HttpService = game:GetService("HttpService")
 local TeleportService = game:GetService("TeleportService")
 local GuiService = game:GetService("GuiService")
 
+-- [DELTA FIX] Безопасный VirtualUser
 local VirtualUser
 pcall(function()
-	VirtualUser = (cloneref and cloneref(game:GetService("VirtualUser"))) or game:GetService("VirtualUser")
+	local ok, vu = pcall(function()
+		return (cloneref and cloneref(game:GetService("VirtualUser"))) or game:GetService("VirtualUser")
+	end)
+	if ok and vu then VirtualUser = vu end
 end)
 
 local player = Players.LocalPlayer
 if not player then return end
 local playerGui = player:WaitForChild("PlayerGui")
 
+-- [DELTA FIX] Расширенный поиск родителя GUI
 local function getGuiParent()
-	if gethui then
+	if type(gethui) == "function" then
 		local ok, hui = pcall(gethui)
-		if ok and hui then return hui end
+		if ok and hui and typeof(hui) == "Instance" then return hui end
+	end
+	local okCore, coreGui = pcall(function() return game:GetService("CoreGui") end)
+	if okCore and coreGui then
+		local testOk = pcall(function() coreGui.Name = coreGui.Name end)
+		if testOk then return coreGui end
 	end
 	return playerGui
 end
 local guiParent = getGuiParent()
 
-local GUI_NAMES = {"ART HUB", "ArtHUB", "ARTHUB_TopbarGui", "ARTHUB_ShieldESP", "ARTHUB_ESP_Folder", "ARTHUB_ConfirmGui"}
+-- [DELTA FIX] Расширенный список имён для зачистки
+local GUI_NAMES = {
+	"ART HUB", "ArtHUB", "ARTHUB_TopbarGui", "ARTHUB_ShieldESP",
+	"ARTHUB_ESP_Folder", "ARTHUB_ConfirmGui", "ARTHUB_Launcher"
+}
 
 local function destroyExistingGuis()
 	for _, root in ipairs({playerGui, guiParent}) do
@@ -75,6 +95,7 @@ local function tween(obj, duration, props, style, dir)
 	if ok and t then t:Play(); return t end
 end
 
+-- [DELTA FIX] polishButton через InputBegan/InputEnded (Touch)
 local function polishButton(button, opts)
 	opts = opts or {}
 	local pressScale = opts.pressScale or 0.95
@@ -95,10 +116,14 @@ local function polishButton(button, opts)
 	trackConn(button.MouseEnter:Connect(function() hovered = true; applyVisual() end))
 	trackConn(button.MouseLeave:Connect(function() hovered = false; pressed = false; applyVisual() end))
 	trackConn(button.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then pressed = true; applyVisual() end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			pressed = true; applyVisual()
+		end
 	end))
 	trackConn(button.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then pressed = false; applyVisual() end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			pressed = false; applyVisual()
+		end
 	end))
 end
 
@@ -208,7 +233,10 @@ local function registerTheme(obj, fn)
 end
 
 local isDestroyed = false
-local gui = create("ScreenGui", {Name="ART HUB", ResetOnSpawn=false, IgnoreGuiInset=true, ZIndexBehavior=Enum.ZIndexBehavior.Sibling, DisplayOrder=80}, guiParent)
+local gui = create("ScreenGui", {
+	Name="ART HUB", ResetOnSpawn=false, IgnoreGuiInset=true,
+	ZIndexBehavior=Enum.ZIndexBehavior.Sibling, DisplayOrder=80
+}, guiParent)
 local uiScale = create("UIScale", {Scale=menuSizePresets[state.menuSize].scale}, gui)
 
 local notifHolder = create("Frame", {Name="Notifications", AnchorPoint=Vector2.new(1, 0), Position=UDim2.new(1, -18, 0, 68), Size=UDim2.new(0, 320, 0, 260), BackgroundTransparency=1, ZIndex=120}, gui)
@@ -236,6 +264,7 @@ local function notify(title, duration)
 		tween(s, 0.14, {Transparency=1})
 		local out = tween(lbl, 0.12, {TextTransparency=1})
 		if out then out.Completed:Connect(function() if w.Parent then w:Destroy() end end) else w:Destroy() end
+		task.delay(0.4, function() if w and w.Parent then w:Destroy() end end)
 	end)
 end
 
@@ -250,7 +279,6 @@ round(header, 16)
 registerTheme(header, function(c) tween(header, 0.2, {BackgroundColor3 = c.panel}) end)
 create("TextLabel", {Position=UDim2.fromOffset(22, 0), Size=UDim2.new(0, 220, 1, 0), BackgroundTransparency=1, Text="ART HUB", TextColor3=colors.text, Font=Enum.Font.GothamBold, TextSize=21, TextXAlignment=Enum.TextXAlignment.Left, ZIndex=27}, header)
 
--- Правый верхний блок: 1) булавка, 2) свернуть, 3) удалить (крестик собран из двух полосок, чтобы стабильно рендерился на всех устройствах)
 local closeBtn = create("TextButton", {AnchorPoint=Vector2.new(1, 0.5), Position=UDim2.new(1, -16, 0.5, 0), Size=UDim2.fromOffset(36, 36), BackgroundColor3=colors.card, BackgroundTransparency=0.1, Text="", AutoButtonColor=false, ZIndex=45}, header)
 closeBtn:SetAttribute("BaseTransparency", 0.1); round(closeBtn, 10); stroke(closeBtn, colors.border, 0.55, 1); polishButton(closeBtn, {pressScale=0.88, hoverAlpha=0.1})
 registerTheme(closeBtn, function(c) tween(closeBtn, 0.18, {BackgroundColor3 = c.card}) end)
@@ -285,11 +313,27 @@ create("UIPadding", {PaddingTop=UDim.new(0, 12), PaddingLeft=UDim.new(0, 10), Pa
 local content = create("Frame", {Name="Content", Position=UDim2.new(0, 196, 0, 0), Size=UDim2.new(1, -196, 1, 0), BackgroundTransparency=1, Active=true, ZIndex=18}, body)
 local pages, navButtons, navLabels, navIndicators = {}, {}, {}, {}
 
+-- [DELTA FIX] Ручной пересчёт CanvasSize
 local function makePage(name)
-	local p = create("ScrollingFrame", {Name=name, Size=UDim2.fromScale(1, 1), BackgroundTransparency=1, BorderSizePixel=0, ScrollBarThickness=3, ScrollBarImageColor3=colors.accent, Active=true, AutomaticCanvasSize=Enum.AutomaticSize.Y, CanvasSize=UDim2.new(), Visible=false, ZIndex=20}, content)
+	local p = create("ScrollingFrame", {Name=name, Size=UDim2.fromScale(1, 1), BackgroundTransparency=1, BorderSizePixel=0, ScrollBarThickness=3, ScrollBarImageColor3=colors.accent, Active=true, CanvasSize=UDim2.new(), Visible=false, ZIndex=20}, content)
 	registerTheme(p, function(c) p.ScrollBarImageColor3 = c.accent end)
 	create("UIPadding", {PaddingRight=UDim.new(0, 6), PaddingBottom=UDim.new(0, 12)}, p)
 	create("UIListLayout", {Padding=UDim.new(0, 10), SortOrder=Enum.SortOrder.LayoutOrder}, p)
+	local function updateCanvas()
+		if not p or not p.Parent then return end
+		local total = 0
+		for _, ch in ipairs(p:GetChildren()) do
+			if ch:IsA("GuiObject") then total += ch.AbsoluteSize.Y + 10 end
+		end
+		p.CanvasSize = UDim2.new(0, 0, 0, math.max(total + 20, 100))
+	end
+	trackConn(p:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateCanvas))
+	task.spawn(function()
+		while not isDestroyed and p and p.Parent do
+			task.wait(0.5)
+			updateCanvas()
+		end
+	end)
 	pages[name] = p; return p
 end
 
@@ -736,7 +780,7 @@ do
 	bindToggle(card, "espEnabled", {default=false, onChange=refreshESP})
 	bindToggle(card, "espPlayers", {default=true, onChange=refreshESP})
 	bindToggle(card, "espNPCs", {default=true, onChange=refreshESP})
-	bindToggle(card, "espShield", {default=true, onChange=function(e) if not e then for m in pairs(shieldBadges) do rmBadge(m) end end})
+	bindToggle(card, "espShield", {default=true, onChange=function(e) if not e then for m in pairs(shieldBadges) do rmBadge(m) end end end})
 	bindState("espFillTransparency", 0.45, {clampMin=0, clampMax=1, apply=function() for m in pairs(espHighlights) do updH(m) end end})
 	local fs = makeSlider(card, "espFill", function() return math.floor((1 - state.espFillTransparency) * 100) end, function(v) state.espFillTransparency = 1 - v / 100; for m in pairs(espHighlights) do updH(m) end end, 55, 100)
 	configBindings.espFillTransparency = {setUI=function(v) fs.Set(math.floor((1 - v) * 100)) end}
@@ -976,17 +1020,26 @@ local launcherStroke = stroke(launcher, colors.border, 0.35, 1.3)
 registerTheme(launcher, function(c) tween(launcher, 0.18, {BackgroundColor3 = c.panel}); tween(launcherStroke, 0.18, {Color = c.border}) end)
 local launcherMovable, launcherHasCustomPos, launcherPosPx = true, false, Vector2.new(210, 28)
 
-getViewportPx = function() local cam = workspace.CurrentCamera; return cam and cam.ViewportSize or Vector2.new(1280, 720) end
+-- [DELTA FIX] getViewportPx с fallback
+getViewportPx = function()
+	local cam = workspace.CurrentCamera
+	local vp = cam and cam.ViewportSize
+	if vp and vp.X > 0 and vp.Y > 0 then return vp end
+	return Vector2.new(1280, 720)
+end
 clampLauncherToScreen = function()
 	if isDestroyed then return end
 	local vp = getViewportPx(); local r = math.max(launcher.AbsoluteSize.X * 0.5, 20)
+	if r <= 0 then r = 20 end
 	launcherPosPx = Vector2.new(math.clamp(launcherPosPx.X, r + 6, math.max(r + 6, vp.X - r - 6)), math.clamp(launcherPosPx.Y, r + 6, math.max(r + 6, vp.Y - r - 6)))
 	launcher.Position = UDim2.fromOffset(launcherPosPx.X, launcherPosPx.Y)
 end
 local function positionTopbarLauncher()
 	if isDestroyed then return end
 	local iMin, iMax = Vector2.zero, Vector2.zero; pcall(function() iMin, iMax = GuiService:GetGuiInset() end)
-	local barH = math.max(iMax.Y - iMin.Y, 36); local sz = math.clamp(barH - 4, 34, 40)
+	local barH = math.max(iMax.Y - iMin.Y, 36)
+	if barH <= 0 then barH = 36 end
+	local sz = math.clamp(barH - 4, 34, 40)
 	launcher.Size = UDim2.fromOffset(sz, sz)
 	if launcherHasCustomPos then clampLauncherToScreen(); return end
 	launcherPosPx = Vector2.new(math.max(iMin.X + 148, 174) + sz * 0.5, iMin.Y + barH * 0.5); clampLauncherToScreen()
@@ -1015,7 +1068,6 @@ local function setCamLock(locked)
 	else lockDepth = math.max(0, lockDepth - 1); if lockDepth == 0 then pcall(function() ContextActionService:UnbindAction("ARTHUB_LockCameraDrag") end) end end
 end
 
--- Табличка подтверждения удаления скрипта
 local confirmGui = create("ScreenGui", {Name="ARTHUB_ConfirmGui", ResetOnSpawn=false, IgnoreGuiInset=true, DisplayOrder=200, Enabled=false}, guiParent)
 local confirmBackdrop = create("Frame", {Size=UDim2.fromScale(1, 1), BackgroundColor3=Color3.new(0, 0, 0), BackgroundTransparency=0.45, BorderSizePixel=0, Active=true}, confirmGui)
 local confirmBox = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.fromScale(0.5, 0.5), Size=UDim2.fromOffset(360, 176), BackgroundColor3=colors.panel, BorderSizePixel=0}, confirmBackdrop)
