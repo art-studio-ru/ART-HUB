@@ -1,6 +1,8 @@
 --[[
-	ART HUB — Delta-compatible build
-	Полный скрипт, все [DELTA FIX] внутри.
+	ART HUB — Delta-compatible build v3
+	Фиксы: сворачивание в лаунчер, драг лаунчера, булавка справа,
+	прокрутка, размер меню, кругление углов.
+	Функционал (ESP/fly/noclip/infJump/antiAfk/freeCam/spectate/fling/configs/themes/lang) — без изменений.
 	Заканчивается на: print("ART HUB loaded successfully")
 ]]
 
@@ -13,7 +15,6 @@ local HttpService = game:GetService("HttpService")
 local TeleportService = game:GetService("TeleportService")
 local GuiService = game:GetService("GuiService")
 
--- [DELTA FIX] Безопасный VirtualUser
 local VirtualUser
 pcall(function()
 	local ok, vu = pcall(function()
@@ -26,7 +27,6 @@ local player = Players.LocalPlayer
 if not player then return end
 local playerGui = player:WaitForChild("PlayerGui")
 
--- [DELTA FIX] Расширенный поиск родителя GUI
 local function getGuiParent()
 	if type(gethui) == "function" then
 		local ok, hui = pcall(gethui)
@@ -41,7 +41,6 @@ local function getGuiParent()
 end
 local guiParent = getGuiParent()
 
--- [DELTA FIX] Расширенный список имён для зачистки
 local GUI_NAMES = {
 	"ART HUB", "ArtHUB", "ARTHUB_TopbarGui", "ARTHUB_ShieldESP",
 	"ARTHUB_ESP_Folder", "ARTHUB_ConfirmGui", "ARTHUB_Launcher"
@@ -72,12 +71,25 @@ local function create(class, props, parent)
 	return obj
 end
 
+-- [FIX #3] Кругление углов: clamp до половины меньшей стороны + запоминаем max
 local cornerObjects = {}
 local function round(obj, radius, locked)
 	local r = radius or 12
 	local c = create("UICorner", {CornerRadius = UDim.new(0, r)}, obj)
-	cornerObjects[#cornerObjects + 1] = {corner = c, base = r, locked = locked == true}
+	cornerObjects[#cornerObjects + 1] = {corner = c, base = r, locked = locked == true, obj = obj}
 	return c
+end
+
+local function clampCornerRadius(obj, corner, px)
+	if not obj or not obj.Parent or not corner then return end
+	local size = obj.AbsoluteSize
+	local maxR = 50
+	if size and size.X > 0 and size.Y > 0 then
+		maxR = math.min(50, math.floor(math.min(size.X, size.Y) * 0.5))
+	end
+	if maxR < 0 then maxR = 0 end
+	local clamped = math.clamp(math.floor(px + 0.5), 0, maxR)
+	corner.CornerRadius = UDim.new(0, clamped)
 end
 
 local function stroke(obj, color, transparency, thickness)
@@ -95,7 +107,6 @@ local function tween(obj, duration, props, style, dir)
 	if ok and t then t:Play(); return t end
 end
 
--- [DELTA FIX] polishButton через InputBegan/InputEnded (Touch)
 local function polishButton(button, opts)
 	opts = opts or {}
 	local pressScale = opts.pressScale or 0.95
@@ -143,6 +154,7 @@ local translations = {
 		notifTeleported="Teleported to %s", notifFlingStart="Flinging %s...", notifFlingDone="Fling finished for %s", notifFlingFail="Target unavailable for fling",
 		notifLauncherLocked="Button locked (hold again to unlock)", notifLauncherUnlocked="Button movable (hold to lock)",
 		notifWindowPinned="Window position pinned", notifWindowUnpinned="Window position movable",
+		notifLauncherPinned="Launcher pinned", notifLauncherUnpinned="Launcher movable",
 		serverSection="SERVER ACTIONS", rejoin="REJOIN SERVER", serverHop="SERVER HOP",
 		notifRejoining="Rejoining server...", notifServerHop="Searching for another server...", notifServerHopFail="Could not hop server in this environment",
 		appearance="APPEARANCE", theme="Theme", language="Language", cornerRadius="Corner radius", menuSize="Menu size",
@@ -168,6 +180,7 @@ local translations = {
 		notifTeleported="Телепорт к %s", notifFlingStart="Флингуем %s...", notifFlingDone="Флинг завершён: %s", notifFlingFail="Цель недоступна для флинга",
 		notifLauncherLocked="Кнопка закреплена (зажмите снова для разблокировки)", notifLauncherUnlocked="Кнопка подвижна (зажмите для закрепления)",
 		notifWindowPinned="Положение меню зафиксировано", notifWindowUnpinned="Меню можно двигать",
+		notifLauncherPinned="Лаунчер закреплён", notifLauncherUnpinned="Лаунчер можно двигать",
 		serverSection="ДЕЙСТВИЯ СЕРВЕРА", rejoin="ПЕРЕЗАЙТИ (REJOIN)", serverHop="СМЕНИТЬ СЕРВЕР",
 		notifRejoining="Перезаходим на сервер...", notifServerHop="Ищем другой сервер...", notifServerHopFail="Не удалось сменить сервер в этом плейсе",
 		appearance="ОФОРМЛЕНИЕ", theme="Тема", language="Язык", cornerRadius="Закругление углов", menuSize="Размер меню",
@@ -184,15 +197,17 @@ local translations = {
 	}
 }
 
+-- [FIX #2] Пресеты размера: VeryCompact=0.55, Compact=0.72, Medium=0.88, Large=1.0
 local menuSizePresets = {
-	VeryCompact = {scale = 0.62, labelKey = "sizeVeryCompact", order = 1},
-	Compact = {scale = 0.75, labelKey = "sizeCompact", order = 2},
+	VeryCompact = {scale = 0.55, labelKey = "sizeVeryCompact", order = 1},
+	Compact = {scale = 0.72, labelKey = "sizeCompact", order = 2},
 	Medium = {scale = 0.88, labelKey = "sizeMedium", order = 3},
 	Large = {scale = 1.00, labelKey = "sizeLarge", order = 4},
 }
 
 local state = {
 	language="Russian", theme="Electric", cornerRadius=12, menuSize="Medium", windowPinned=false,
+	launcherPinned=false,
 	speed=16, jump=50, flySpeed=80, flying=false, noclip=false, infJump=false, infJumpMode="Tap", antiAfk=false,
 	fov=70, freeCam=false, freeCamSpeed=55, espEnabled=false, espPlayers=true, espNPCs=true, espShield=true,
 	espFillTransparency=0.45, espOutlineTransparency=0, espHue=0.56, espSat=0.85, espVal=1,
@@ -313,24 +328,38 @@ create("UIPadding", {PaddingTop=UDim.new(0, 12), PaddingLeft=UDim.new(0, 10), Pa
 local content = create("Frame", {Name="Content", Position=UDim2.new(0, 196, 0, 0), Size=UDim2.new(1, -196, 1, 0), BackgroundTransparency=1, Active=true, ZIndex=18}, body)
 local pages, navButtons, navLabels, navIndicators = {}, {}, {}, {}
 
--- [DELTA FIX] Ручной пересчёт CanvasSize
+-- [FIX #1] Прокрутка через UIListLayout.AbsoluteContentSize + Heartbeat throttle
 local function makePage(name)
-	local p = create("ScrollingFrame", {Name=name, Size=UDim2.fromScale(1, 1), BackgroundTransparency=1, BorderSizePixel=0, ScrollBarThickness=3, ScrollBarImageColor3=colors.accent, Active=true, CanvasSize=UDim2.new(), Visible=false, ZIndex=20}, content)
+	local p = create("ScrollingFrame", {
+		Name=name, Size=UDim2.fromScale(1, 1), BackgroundTransparency=1, BorderSizePixel=0,
+		ScrollBarThickness=4, ScrollBarImageColor3=colors.accent,
+		Active=true, CanvasSize=UDim2.new(), Visible=false, ZIndex=20,
+		ScrollingEnabled=true, ScrollingDirection=Enum.ScrollingDirection.Y,
+		ElasticBehavior=Enum.ElasticBehavior.Never,
+		AutomaticCanvasSize=Enum.AutomaticSize.None
+	}, content)
 	registerTheme(p, function(c) p.ScrollBarImageColor3 = c.accent end)
-	create("UIPadding", {PaddingRight=UDim.new(0, 6), PaddingBottom=UDim.new(0, 12)}, p)
-	create("UIListLayout", {Padding=UDim.new(0, 10), SortOrder=Enum.SortOrder.LayoutOrder}, p)
-	local function updateCanvas()
+	create("UIPadding", {PaddingRight=UDim.new(0, 8), PaddingBottom=UDim.new(0, 14), PaddingTop=UDim.new(0, 2)}, p)
+	local layout = create("UIListLayout", {Padding=UDim.new(0, 10), SortOrder=Enum.SortOrder.LayoutOrder}, p)
+	layout.Name = "PageLayout"
+	local updateCanvas
+	updateCanvas = function()
 		if not p or not p.Parent then return end
-		local total = 0
-		for _, ch in ipairs(p:GetChildren()) do
-			if ch:IsA("GuiObject") then total += ch.AbsoluteSize.Y + 10 end
+		local contentY = layout.AbsoluteContentSize.Y
+		if contentY <= 0 then
+			-- fallback: ручной подсчёт если AbsoluteContentSize ещё не посчитан
+			contentY = 0
+			for _, ch in ipairs(p:GetChildren()) do
+				if ch:IsA("GuiObject") then contentY += ch.AbsoluteSize.Y + 10 end
+			end
 		end
-		p.CanvasSize = UDim2.new(0, 0, 0, math.max(total + 20, 100))
+		p.CanvasSize = UDim2.new(0, 0, 0, math.max(contentY + 24, 100))
 	end
+	trackConn(layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(updateCanvas))
 	trackConn(p:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateCanvas))
 	task.spawn(function()
 		while not isDestroyed and p and p.Parent do
-			task.wait(0.5)
+			task.wait(0.4)
 			updateCanvas()
 		end
 	end)
@@ -367,6 +396,17 @@ local function makeNav(name, key, order)
 	trackConn(btn.Activated:Connect(function() switchPage(name) end))
 end
 makeNav("Player", "player", 1); makeNav("Visuals", "visuals", 2); makeNav("ESP", "esp", 3); makeNav("Server", "server", 4); makeNav("Settings", "settings", 5)
+
+-- [FIX #1b] MouseWheel handler для прокрутки на ПК/Delta
+trackConn(UserInputService.InputChanged:Connect(function(i)
+	if i.UserInputType ~= Enum.UserInputType.MouseWheel then return end
+	local page = pages[currentPage]
+	if not page or not page.Visible then return end
+	local scroll = page.CanvasPosition
+	local maxScroll = math.max(0, page.CanvasSize.Y.Offset - page.AbsoluteSize.Y)
+	local newY = math.clamp(scroll.Y - i.Position.Z * 40, 0, maxScroll)
+	page.CanvasPosition = Vector2.new(scroll.X, newY)
+end))
 
 local textObjects = {}
 local function keyedLabel(parent, key, height, bold)
@@ -567,7 +607,7 @@ bindToggle(abilities, "antiAfk", {default=false, onChange=function(e)
 	end
 end})
 
-local function applyFOV(v) local cam = workspace.CurrentCamera; if cam then cam.FieldOfView = math.clamp(v, 30, 120) end end
+local function applyFOV(v) local cam = workspace.CurrentCamera; if cam then pcall(function() cam.FieldOfView = math.clamp(v, 30, 120) end) end end
 local freeCamToggle, stopFreeCam, stopSpectate, refreshSpectateList
 local spectateActive, spectateTarget, selectedPlayer = false, nil, nil
 do
@@ -707,7 +747,7 @@ do
 
 	local avatars = {}
 	refreshSpectateList = function()
-		if isDestroyed then return end
+		if isDestroyed or not listFrame then return end
 		for _, ch in ipairs(listFrame:GetChildren()) do if not ch:IsA("UIListLayout") then ch:Destroy() end end
 		local q = qBox.Text:lower(); local list = {}
 		for _, p in ipairs(Players:GetPlayers()) do if p ~= player then local h = ((p.DisplayName or "") .. " " .. p.Name):lower(); if q == "" or h:find(q, 1, true) then list[#list + 1] = p end end end
@@ -908,14 +948,31 @@ do
 		for _, it in ipairs(textObjects) do if it.object and it.object.Parent then if it.object:IsA("TextBox") then it.object.PlaceholderText = tr(it.key) else it.object.Text = tr(it.key) end end end
 		navLabels.Player.Text = tr("player"); navLabels.Visuals.Text = tr("visuals"); navLabels.ESP.Text = tr("esp"); navLabels.Server.Text = tr("server"); navLabels.Settings.Text = tr("settings")
 		lbtn.Text = state.language == "Russian" and "Русский" or "English"; refreshJumpModeText(); refreshSizeUI(); if refreshSpectateList then refreshSpectateList() end
+		-- [FIX] Пересчёт CanvasSize после смены языка
+		local page = pages[currentPage]
+		if page then
+			local layout = page:FindFirstChild("PageLayout")
+			if layout then
+				local contentY = layout.AbsoluteContentSize.Y
+				if contentY > 0 then page.CanvasSize = UDim2.new(0, 0, 0, math.max(contentY + 24, 100)) end
+			end
+		end
 	end
 	bindState("language", "Russian", {validate=function(v) return v=="Russian" or v=="English" end, apply=refreshLanguage})
 	trackConn(lbtn.Activated:Connect(function() state.language = state.language == "Russian" and "English" or "Russian"; refreshLanguage(); triggerAutoSave() end))
 
+	-- [FIX #3] applyCornerRadius clamp'ит радиус по размеру каждого объекта
 	applyCornerRadius = function(px)
 		px = math.clamp(math.floor(px + 0.5), 0, 50); state.cornerRadius = px; local r = px / 12
-		for _, it in ipairs(cornerObjects) do if it.corner and it.corner.Parent and not it.locked then it.corner.CornerRadius = UDim.new(0, math.clamp(math.floor(it.base * r + 0.5), 0, 50)) end end
+		for _, it in ipairs(cornerObjects) do
+			if it.corner and it.corner.Parent and not it.locked then
+				local target = math.floor(it.base * r + 0.5)
+				clampCornerRadius(it.obj, it.corner, target)
+			end
+		end
 	end
+
+	-- [FIX #2] applyMenuSize: сброс позиции + корректный minFit
 	applyMenuSize = function(k)
 		if not menuSizePresets[k] then k = "Medium" end
 		state.menuSize = k
@@ -923,10 +980,16 @@ do
 		local vp = getViewportPx and getViewportPx() or Vector2.new(1280, 720)
 		local minFit = math.min((vp.X - 16) / 820, (vp.Y - 16) / 530)
 		local finalScale = pr.scale
-		if minFit < pr.scale then
+		-- [FIX] не зажимаем ниже 0.4, но и не уменьшаем пресет без нужды
+		if finalScale > minFit then
 			finalScale = math.max(minFit, 0.4)
 		end
 		uiScale.Scale = finalScale
+		-- [FIX] сброс кастомной позиции, чтобы окно перецентрировалось
+		if hasCustomPos then
+			hasCustomPos = false
+			winCenter = nil
+		end
 		refreshSizeUI()
 		if applyWindowPosition then applyWindowPosition() end
 	end
@@ -946,7 +1009,7 @@ end
 
 local loadedAutoSave, loadedAutoLoad = true, true
 do
-	local function capture() local s = {}; for k, e in pairs(configSchema) do if k ~= "freeCam" then s[k] = e.get() end end; return s end
+	local function capture() local s = {}; for k, e in pairs(configSchema) do if k ~= "freeCam" and k ~= "espRainbow" then s[k] = e.get() end end; return s end
 	local configs = {Default = capture()}
 	local sel = "Default"
 	local function saveDisk()
@@ -980,7 +1043,7 @@ do
 		if type(d) ~= "table" then return end
 		if notif then notify(tr("notifLoadingConfig", name or sel), 1.4) end
 		isApplyingConfig = true
-		for k, e in pairs(configSchema) do if k ~= "freeCam" and d[k] ~= nil then pcall(e.set, d[k]) end end
+		for k, e in pairs(configSchema) do if k ~= "freeCam" and k ~= "espRainbow" and d[k] ~= nil then pcall(e.set, d[k]) end end
 		isApplyingConfig = false
 		updateTheme(); refreshLanguage(); syncPaletteUI(); refreshESP(); applyCornerRadius(state.cornerRadius); applyMenuSize(state.menuSize); refreshPinVisual()
 		if refList then refList() end
@@ -1013,42 +1076,82 @@ do
 	end
 end
 
+-- ========== ЛАУНЧЕР (плавающий кружок) + БУЛАВКА СПРАВА ==========
 local launcherGui = create("ScreenGui", {Name="ARTHUB_TopbarGui", ResetOnSpawn=false, IgnoreGuiInset=true, DisplayOrder=120}, guiParent)
 local launcher = create("TextButton", {Name="ARTHUB_Launcher", AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.fromOffset(210, 28), Size=UDim2.fromOffset(38, 38), BackgroundColor3=colors.panel, BackgroundTransparency=0.14, Text="A", TextColor3=colors.text, Font=Enum.Font.GothamBlack, TextSize=16, Visible=false, AutoButtonColor=false, ZIndex=125}, launcherGui)
 launcher:SetAttribute("BaseTransparency", 0.14); round(launcher, 999, true); polishButton(launcher, {pressScale=0.9, hoverAlpha=0.06})
 local launcherStroke = stroke(launcher, colors.border, 0.35, 1.3)
 registerTheme(launcher, function(c) tween(launcher, 0.18, {BackgroundColor3 = c.panel}); tween(launcherStroke, 0.18, {Color = c.border}) end)
+
+-- [FIX #3] Булавка справа от лаунчера
+local launcherPin = create("TextButton", {
+	Name="ARTHUB_LauncherPin", AnchorPoint=Vector2.new(0, 0.5),
+	Position=UDim2.new(0, 44, 0.5, 0), -- справа от кружка
+	Size=UDim2.fromOffset(22, 22),
+	BackgroundColor3=colors.card, BackgroundTransparency=0.1,
+	Text="📌", TextColor3=colors.muted, Font=Enum.Font.GothamBold, TextSize=12,
+	Visible=false, AutoButtonColor=false, ZIndex=126
+}, launcherGui)
+launcherPin:SetAttribute("BaseTransparency", 0.1)
+round(launcherPin, 999, true)
+local launcherPinStroke = stroke(launcherPin, colors.border, 0.5, 1)
+polishButton(launcherPin, {pressScale=0.88, hoverAlpha=0.1})
+registerTheme(launcherPin, function(c) tween(launcherPin, 0.18, {BackgroundColor3 = c.card}); tween(launcherPinStroke, 0.18, {Color = c.border}) end)
+
+local function refreshLauncherPinVisual()
+	local pinned = state.launcherPinned == true
+	tween(launcherPin, 0.16, {
+		BackgroundColor3 = pinned and colors.accent or colors.card,
+		BackgroundTransparency = pinned and 0.08 or 0.1
+	})
+	tween(launcherPinStroke, 0.16, {
+		Color = pinned and colors.text or colors.border,
+		Transparency = pinned and 0.2 or 0.5
+	})
+	tween(launcherPin, 0.16, {TextColor3 = pinned and colors.text or colors.muted})
+end
+registerTheme(launcherPin, refreshLauncherPinVisual)
+
 local launcherMovable, launcherHasCustomPos, launcherPosPx = true, false, Vector2.new(210, 28)
 
--- [DELTA FIX] getViewportPx с fallback
-getViewportPx = function()
+local function getViewportPx()
 	local cam = workspace.CurrentCamera
 	local vp = cam and cam.ViewportSize
 	if vp and vp.X > 0 and vp.Y > 0 then return vp end
 	return Vector2.new(1280, 720)
 end
-clampLauncherToScreen = function()
+
+local function clampLauncherToScreen()
 	if isDestroyed then return end
-	local vp = getViewportPx(); local r = math.max(launcher.AbsoluteSize.X * 0.5, 20)
+	local vp = getViewportPx()
+	local r = math.max(launcher.AbsoluteSize.X * 0.5, 20)
 	if r <= 0 then r = 20 end
-	launcherPosPx = Vector2.new(math.clamp(launcherPosPx.X, r + 6, math.max(r + 6, vp.X - r - 6)), math.clamp(launcherPosPx.Y, r + 6, math.max(r + 6, vp.Y - r - 6)))
+	local minX, maxX = r + 6, math.max(r + 6, vp.X - r - 6)
+	local minY, maxY = r + 6, math.max(r + 6, vp.Y - r - 6)
+	launcherPosPx = Vector2.new(math.clamp(launcherPosPx.X, minX, maxX), math.clamp(launcherPosPx.Y, minY, maxY))
 	launcher.Position = UDim2.fromOffset(launcherPosPx.X, launcherPosPx.Y)
 end
+
 local function positionTopbarLauncher()
 	if isDestroyed then return end
-	local iMin, iMax = Vector2.zero, Vector2.zero; pcall(function() iMin, iMax = GuiService:GetGuiInset() end)
-	local barH = math.max(iMax.Y - iMin.Y, 36)
+	local ok, iMin, iMax = pcall(function() return GuiService:GetGuiInset() end)
+	if not ok or not iMin or not iMax then iMin, iMax = Vector2.zero, Vector2.new(0, 36) end
+	local barH = math.max((iMax.Y - iMin.Y), 36)
 	if barH <= 0 then barH = 36 end
 	local sz = math.clamp(barH - 4, 34, 40)
 	launcher.Size = UDim2.fromOffset(sz, sz)
 	if launcherHasCustomPos then clampLauncherToScreen(); return end
-	launcherPosPx = Vector2.new(math.max(iMin.X + 148, 174) + sz * 0.5, iMin.Y + barH * 0.5); clampLauncherToScreen()
+	launcherPosPx = Vector2.new(math.max((iMin.X or 0) + 148, 174) + sz * 0.5, (iMin.Y or 0) + barH * 0.5)
+	clampLauncherToScreen()
 end
 
 local animToken, isClosing, hasCustomPos, winCenter = 0, false, false, nil
 local function clampWin(px)
 	local vp = getViewportPx(); local s = uiScale.Scale; local hw, hh = (820 * s) * 0.5, (530 * s) * 0.5
-	return Vector2.new(math.clamp(px.X, math.min(vp.X * 0.5, hw + 12), math.max(math.min(vp.X * 0.5, hw + 12), vp.X - hw - 12)), math.clamp(px.Y, math.min(vp.Y * 0.5, hh + 12), math.max(math.min(vp.Y * 0.5, hh + 12), vp.Y - hh - 12)))
+	return Vector2.new(
+		math.clamp(px.X, math.min(vp.X * 0.5, hw + 12), math.max(math.min(vp.X * 0.5, hw + 12), vp.X - hw - 12)),
+		math.clamp(px.Y, math.min(vp.Y * 0.5, hh + 12), math.max(math.min(vp.Y * 0.5, hh + 12), vp.Y - hh - 12))
+	)
 end
 applyWindowPosition = function()
 	if isDestroyed then return end
@@ -1064,10 +1167,24 @@ end
 
 local lockDepth = 0
 local function setCamLock(locked)
-	if locked then lockDepth += 1; if lockDepth == 1 then pcall(function() ContextActionService:BindActionAtPriority("ARTHUB_LockCameraDrag", function() return Enum.ContextActionResult.Sink end, false, Enum.ContextActionPriority.High.Value + 500, Enum.UserInputType.Touch) end) end
-	else lockDepth = math.max(0, lockDepth - 1); if lockDepth == 0 then pcall(function() ContextActionService:UnbindAction("ARTHUB_LockCameraDrag") end) end end
+	if locked then
+		lockDepth += 1
+		if lockDepth == 1 then
+			pcall(function()
+				ContextActionService:BindActionAtPriority("ARTHUB_LockCameraDrag",
+					function() return Enum.ContextActionResult.Sink end,
+					false, Enum.ContextActionPriority.High.Value + 500, Enum.UserInputType.Touch)
+			end)
+		end
+	else
+		lockDepth = math.max(0, lockDepth - 1)
+		if lockDepth == 0 then
+			pcall(function() ContextActionService:UnbindAction("ARTHUB_LockCameraDrag") end)
+		end
+	end
 end
 
+-- Подтверждение удаления
 local confirmGui = create("ScreenGui", {Name="ARTHUB_ConfirmGui", ResetOnSpawn=false, IgnoreGuiInset=true, DisplayOrder=200, Enabled=false}, guiParent)
 local confirmBackdrop = create("Frame", {Size=UDim2.fromScale(1, 1), BackgroundColor3=Color3.new(0, 0, 0), BackgroundTransparency=0.45, BorderSizePixel=0, Active=true}, confirmGui)
 local confirmBox = create("Frame", {AnchorPoint=Vector2.new(0.5, 0.5), Position=UDim2.fromScale(0.5, 0.5), Size=UDim2.fromOffset(360, 176), BackgroundColor3=colors.panel, BorderSizePixel=0}, confirmBackdrop)
@@ -1117,8 +1234,49 @@ trackConn(cancelConfirmBtn.Activated:Connect(function() confirmGui.Enabled = fal
 trackConn(deleteConfirmBtn.Activated:Connect(destroyScriptCompletely))
 trackConn(closeBtn.Activated:Connect(openConfirmDialog))
 
-trackConn(pinButton.Activated:Connect(function() state.windowPinned = not state.windowPinned; refreshPinVisual(); notify(tr(state.windowPinned and "notifWindowPinned" or "notifWindowUnpinned"), 1.6); triggerAutoSave() end))
+trackConn(pinButton.Activated:Connect(function()
+	state.windowPinned = not state.windowPinned
+	refreshPinVisual()
+	notify(tr(state.windowPinned and "notifWindowPinned" or "notifWindowUnpinned"), 1.6)
+	triggerAutoSave()
+end))
 
+-- [FIX #1] Сворачивание: гарантированно вызываем finish + показываем лаунчер и булавку
+local function closeMenu()
+	if not main.Visible or isClosing then return end
+	isClosing = true
+	activeSlider = nil
+	lockDepth = 0
+	pcall(function() ContextActionService:UnbindAction("ARTHUB_LockCameraDrag") end)
+	animToken += 1
+	local tok = animToken
+	local done = false
+	local function finish()
+		if isDestroyed or done or animToken ~= tok then return end
+		done = true
+		main.Visible = false
+		main.BackgroundTransparency = 0
+		mainScale.Scale = 1
+		isClosing = false
+		-- [FIX] pcall вокруг positionTopbarLauncher — раньше он падал в Delta
+		pcall(positionTopbarLauncher)
+		launcher.Visible = true
+		launcherPin.Visible = true
+		-- [FIX] обновляем позицию булавки относительно лаунчера
+		launcherPin.Position = UDim2.new(0, launcher.AbsoluteSize.X + 6, 0.5, 0)
+	end
+	pcall(function()
+		TweenService:Create(mainScale, TweenInfo.new(0.14, Enum.EasingStyle.Expo, Enum.EasingDirection.In), {Scale = 0.86}):Play()
+	end)
+	local t = TweenService:Create(main, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {BackgroundTransparency = 1})
+	if t then
+		t:Play()
+		t.Completed:Connect(finish)
+	end
+	task.delay(0.25, finish)
+end
+
+-- Драг меню
 do
 	local dragging, dInput, dStart, dCenter = false, nil, Vector2.zero, Vector2.zero
 	trackConn(header.InputBegan:Connect(function(i)
@@ -1133,48 +1291,81 @@ do
 		hasCustomPos = true; winCenter = clampWin(dCenter + (Vector2.new(i.Position.X, i.Position.Y) - dStart)); applyWindowPosition()
 	end))
 	trackConn(UserInputService.InputEnded:Connect(function(i)
-		if dragging and (i == dInput or i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch) then dragging, dInput = false, nil; setCamLock(false) end
+		if dragging and (i == dInput or i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch) then
+			dragging, dInput = false, nil; setCamLock(false)
+		end
 	end))
 end
 
-local function closeMenu()
-	if not main.Visible or isClosing then return end
-	isClosing = true; activeSlider = nil; lockDepth = 0; pcall(function() ContextActionService:UnbindAction("ARTHUB_LockCameraDrag") end)
-	animToken += 1; local tok = animToken; local done = false
-	local function finish()
-		if isDestroyed or done or animToken ~= tok then return end; done = true
-		main.Visible = false; main.BackgroundTransparency = 0; mainScale.Scale = 1; isClosing = false
-		pcall(positionTopbarLauncher); launcher.Visible = true
-	end
-	TweenService:Create(mainScale, TweenInfo.new(0.14, Enum.EasingStyle.Expo, Enum.EasingDirection.In), {Scale = 0.86}):Play()
-	local t = TweenService:Create(main, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {BackgroundTransparency = 1}); t:Play(); t.Completed:Connect(finish); task.delay(0.25, finish)
-end
-
+-- [FIX #1/#2] Логика лаунчера: драг, долгое удержание переключает movable, клик открывает меню
 do
 	local act, origin, dragOrig, moved, hTok, hToggled = nil, Vector2.zero, Vector2.zero, false, 0, false
+
 	trackConn(launcher.InputBegan:Connect(function(i)
 		if i.UserInputType ~= Enum.UserInputType.MouseButton1 and i.UserInputType ~= Enum.UserInputType.Touch then return end
-		act, origin, dragOrig, moved, hToggled = i, Vector2.new(i.Position.X, i.Position.Y), launcherPosPx, false, false; hTok += 1; local tok = hTok
+		act, origin, dragOrig, moved, hToggled = i, Vector2.new(i.Position.X, i.Position.Y), launcherPosPx, false, false
+		hTok += 1; local tok = hTok
 		task.delay(0.45, function()
 			if isDestroyed or hTok ~= tok or act ~= i or moved then return end
-			launcherMovable = not launcherMovable; hToggled = true; launcherStroke.Color = launcherMovable and colors.accent or colors.border
+			if state.launcherPinned then return end -- нельзя разблокировать долгим удержанием, если закреплён
+			launcherMovable = not launcherMovable
+			hToggled = true
+			launcherStroke.Color = launcherMovable and colors.accent or colors.border
 			notify(tr(launcherMovable and "notifLauncherUnlocked" or "notifLauncherLocked"), 1.6)
 		end)
 	end))
+
 	trackConn(UserInputService.InputChanged:Connect(function(i)
-		if not act or i ~= act or not launcherMovable then return end
+		if not act or i ~= act then return end
+		if state.launcherPinned or not launcherMovable then return end
 		local d = Vector2.new(i.Position.X, i.Position.Y) - origin
-		if d.Magnitude > 8 then moved = true; hTok += 1; launcherHasCustomPos = true; launcherPosPx = dragOrig + d; clampLauncherToScreen() end
+		if d.Magnitude > 8 then
+			moved = true; hTok += 1
+			launcherHasCustomPos = true
+			launcherPosPx = dragOrig + d
+			clampLauncherToScreen()
+			-- двигаем булавку вслед за лаунчером
+			launcherPin.Position = UDim2.new(0, launcher.AbsoluteSize.X + 6, 0.5, 0)
+		end
 	end))
+
 	trackConn(UserInputService.InputEnded:Connect(function(i)
 		if not act or i ~= act then return end
-		local wd, wh = moved, hToggled; act = nil; hTok += 1; if wd or wh then return end
-		isClosing = false; animToken += 1; launcher.Visible = false; applyWindowPosition(); mainScale.Scale = 0.84; main.Visible = true
-		TweenService:Create(mainScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+		local wd, wh = moved, hToggled
+		act = nil; hTok += 1
+		if wd or wh then return end
+		-- Клик — открываем меню
+		isClosing = false
+		animToken += 1
+		launcher.Visible = false
+		launcherPin.Visible = false
+		applyWindowPosition()
+		mainScale.Scale = 0.84
+		main.Visible = true
+		pcall(function()
+			TweenService:Create(mainScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+		end)
 	end))
 end
 
+-- [FIX #3] Клик по булавке лаунчера — фиксация/разфиксация
+trackConn(launcherPin.Activated:Connect(function()
+	state.launcherPinned = not state.launcherPinned
+	refreshLauncherPinVisual()
+	notify(tr(state.launcherPinned and "notifLauncherPinned" or "notifLauncherUnpinned"), 1.5)
+	triggerAutoSave()
+end))
+
 trackConn(minimize.Activated:Connect(closeMenu))
+
+-- [FIX] Пересчёт позиции лаунчера при смене размера экрана
+trackConn(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+	if isDestroyed then return end
+	task.defer(function()
+		clampLauncherToScreen()
+		applyWindowPosition()
+	end)
+end))
 
 trackConn(player.CharacterAdded:Connect(function(char)
 	if isDestroyed then return end
