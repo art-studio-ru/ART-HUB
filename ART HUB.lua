@@ -1,22 +1,8 @@
 --[[
-    ART
-    Settings Interface
-    Version 1.0
-
-    Features:
-    - Dark interface
-    - Blue accent theme
-    - Single Setting tab
-    - Animated toggles
-    - Animated sliders
-    - Smooth minimize animation
-    - Floating restore button
-    - Window dragging
-    - Responsive sizing
-    - Settings state preservation
-
-    For your own Roblox experience.
-    Standard Roblox LocalScript API.
+    ART | Settings Interface
+    Version 2.0
+    Roblox Studio - LocalScript
+    Mobile + PC support
 ]]
 
 --==================================================
@@ -26,52 +12,40 @@
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
 
 local Player = Players.LocalPlayer
 local PlayerGui = Player:WaitForChild("PlayerGui")
 
 --==================================================
--- CONFIGURATION
+-- CONFIG
 --==================================================
 
 local Config = {
-    Name = "Art",
-
-    Version = "1.0",
-
-    AnimationEnabled = true,
-
-    AnimationSpeed = 1,
-
-    Background = Color3.fromRGB(23, 23, 27),
-    Sidebar = Color3.fromRGB(28, 28, 32),
-    Card = Color3.fromRGB(37, 37, 43),
-    CardHover = Color3.fromRGB(46, 46, 52),
-
-    Accent = Color3.fromRGB(0, 145, 255),
-    AccentDark = Color3.fromRGB(0, 110, 220),
-
-    Text = Color3.fromRGB(240, 240, 245),
-    Muted = Color3.fromRGB(145, 145, 155),
-
-    Border = Color3.fromRGB(58, 58, 65),
-
     Width = 590,
     Height = 390,
 
-    MinimizeTime = 0.30,
-    RestoreTime = 0.38
-}
+    Background = Color3.fromRGB(23, 23, 28),
+    Sidebar = Color3.fromRGB(29, 29, 35),
+    Card = Color3.fromRGB(38, 38, 45),
+    CardHover = Color3.fromRGB(47, 47, 55),
 
---==================================================
--- STATE
---==================================================
+    Accent = Color3.fromRGB(0, 145, 255),
+    AccentDark = Color3.fromRGB(0, 105, 210),
+
+    Text = Color3.fromRGB(242, 242, 247),
+    Muted = Color3.fromRGB(145, 145, 158),
+    Border = Color3.fromRGB(65, 65, 75),
+
+    AnimationSpeed = 50,
+    Animations = true
+}
 
 local State = {
     Open = true,
     Animating = false,
-    Destroyed = false,
+
+    WindowPinned = false,
+    ButtonPinned = false,
 
     Toggles = {
         Interface = true,
@@ -87,15 +61,8 @@ local State = {
     }
 }
 
-local Connections = {}
-
-local function Track(connection)
-    table.insert(Connections, connection)
-    return connection
-end
-
 --==================================================
--- CLEANUP
+-- CLEANUP OLD GUI
 --==================================================
 
 local OldGui = PlayerGui:FindFirstChild("ArtInterface")
@@ -105,11 +72,17 @@ if OldGui then
 end
 
 --==================================================
--- HELPER FUNCTIONS
+-- HELPERS
 --==================================================
 
-local function Create(className, properties, parent)
+local Connections = {}
 
+local function Track(connection)
+    table.insert(Connections, connection)
+    return connection
+end
+
+local function Create(className, properties, parent)
     local object = Instance.new(className)
 
     for property, value in pairs(properties or {}) do
@@ -122,29 +95,22 @@ local function Create(className, properties, parent)
 end
 
 local function Tween(object, duration, properties, style, direction)
-
     if not State.Toggles.Animations then
         for property, value in pairs(properties) do
             object[property] = value
         end
-
         return nil
     end
 
-    duration = duration / math.max(
-        Config.AnimationSpeed / 50,
-        0.1
-    )
-
-    local info = TweenInfo.new(
-        duration,
-        style or Enum.EasingStyle.Quint,
-        direction or Enum.EasingDirection.Out
-    )
+    local speed = math.max(Config.AnimationSpeed / 50, 0.1)
 
     local animation = TweenService:Create(
         object,
-        info,
+        TweenInfo.new(
+            duration / speed,
+            style or Enum.EasingStyle.Quint,
+            direction or Enum.EasingDirection.Out
+        ),
         properties
     )
 
@@ -153,15 +119,13 @@ local function Tween(object, duration, properties, style, direction)
     return animation
 end
 
-local function AddCorner(parent, radius)
-
+local function Corner(parent, radius)
     return Create("UICorner", {
         CornerRadius = UDim.new(0, radius or 8)
     }, parent)
 end
 
-local function AddStroke(parent, color, transparency)
-
+local function Stroke(parent, color, transparency)
     return Create("UIStroke", {
         Color = color or Config.Border,
         Thickness = 1,
@@ -169,35 +133,63 @@ local function AddStroke(parent, color, transparency)
     }, parent)
 end
 
-local function AddPadding(parent, left, right, top, bottom)
-
-    return Create("UIPadding", {
-        PaddingLeft = UDim.new(0, left or 0),
-        PaddingRight = UDim.new(0, right or 0),
-        PaddingTop = UDim.new(0, top or 0),
-        PaddingBottom = UDim.new(0, bottom or 0)
+local function Label(parent, text, size, color, font)
+    return Create("TextLabel", {
+        BackgroundTransparency = 1,
+        Text = text,
+        TextColor3 = color or Config.Text,
+        TextSize = size or 12,
+        Font = font or Enum.Font.Gotham,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Center,
+        Size = UDim2.fromScale(1, 1)
     }, parent)
 end
 
-local function CreateLabel(parent, text, size, color, font)
+local function Notify(message)
+    if not State.Toggles.Notifications then
+        return
+    end
 
-    return Create("TextLabel", {
-        BackgroundTransparency = 1,
+    local notification = Create("TextLabel", {
+        Name = "Notification",
+        Size = UDim2.fromOffset(230, 38),
+        Position = UDim2.new(1, -245, 1, -55),
+        BackgroundColor3 = Config.Card,
+        BackgroundTransparency = 0.05,
+        Text = message,
+        TextColor3 = Config.Text,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 11,
+        TextWrapped = true,
+        ZIndex = 30
+    }, Screen)
 
-        Text = text,
+    Corner(notification, 9)
+    Stroke(notification, Config.Border)
 
-        TextColor3 = color or Config.Text,
+    notification.TextTransparency = 1
+    notification.BackgroundTransparency = 1
 
-        TextSize = size or 12,
+    Tween(notification, 0.2, {
+        TextTransparency = 0,
+        BackgroundTransparency = 0.05
+    })
 
-        Font = font or Enum.Font.Gotham,
+    task.delay(2, function()
+        if notification and notification.Parent then
+            Tween(notification, 0.2, {
+                TextTransparency = 1,
+                BackgroundTransparency = 1
+            })
 
-        TextXAlignment = Enum.TextXAlignment.Left,
-
-        TextYAlignment = Enum.TextYAlignment.Center,
-
-        Size = UDim2.fromScale(1, 1)
-    }, parent)
+            task.delay(0.25, function()
+                if notification then
+                    notification:Destroy()
+                end
+            end)
+        end
+    end)
 end
 
 --==================================================
@@ -205,17 +197,11 @@ end
 --==================================================
 
 local Screen = Create("ScreenGui", {
-
     Name = "ArtInterface",
-
     ResetOnSpawn = false,
-
     IgnoreGuiInset = true,
-
     DisplayOrder = 100,
-
     ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-
 }, PlayerGui)
 
 --==================================================
@@ -223,205 +209,73 @@ local Screen = Create("ScreenGui", {
 --==================================================
 
 local Main = Create("CanvasGroup", {
-
     Name = "MainWindow",
-
-    Size = UDim2.fromOffset(
-        Config.Width,
-        Config.Height
-    ),
-
-    Position = UDim2.new(
-        0.5,
-        -Config.Width / 2,
-        0.5,
-        -Config.Height / 2
-    ),
-
+    Size = UDim2.fromOffset(Config.Width, Config.Height),
+    Position = UDim2.new(0.5, -Config.Width / 2, 0.5, -Config.Height / 2),
     BackgroundColor3 = Config.Background,
-
     GroupTransparency = 0,
-
     ClipsDescendants = true,
-
+    Active = true,
     ZIndex = 2
-
 }, Screen)
 
-AddCorner(Main, 12)
-AddStroke(Main, Config.Border, 0.25)
+Corner(Main, 13)
+Stroke(Main, Config.Border, 0.2)
 
-local OriginalSize = Main.Size
-local OriginalPosition = Main.Position
+local MainScale = Create("UIScale", {
+    Scale = 1
+}, Main)
+
+local SavedWindowPosition = Main.Position
+local SavedWindowSize = Main.Size
 
 --==================================================
 -- SIDEBAR
 --==================================================
 
 local Sidebar = Create("Frame", {
-
-    Name = "Sidebar",
-
     Size = UDim2.new(0, 145, 1, 0),
-
     BackgroundColor3 = Config.Sidebar,
-
     BorderSizePixel = 0,
-
     ZIndex = 3
-
 }, Main)
 
---==================================================
--- BRAND
---==================================================
-
-local Brand = Create("TextLabel", {
-
-    Name = "Brand",
-
-    BackgroundTransparency = 1,
-
-    Position = UDim2.fromOffset(17, 10),
-
-    Size = UDim2.new(1, -30, 0, 38),
-
-    Text = "Art",
-
-    TextColor3 = Config.Text,
-
-    Font = Enum.Font.GothamBold,
-
-    TextSize = 19,
-
-    TextXAlignment = Enum.TextXAlignment.Left,
-
-    ZIndex = 4
-
-}, Sidebar)
-
---==================================================
--- SIDEBAR DIVIDER
---==================================================
+Label(Sidebar, "Art", 20, Config.Text, Enum.Font.GothamBold).Position =
+    UDim2.fromOffset(17, 9)
 
 Create("Frame", {
-
     Position = UDim2.fromOffset(12, 55),
-
     Size = UDim2.new(1, -24, 0, 1),
-
     BackgroundColor3 = Config.Border,
-
     BorderSizePixel = 0
-
 }, Sidebar)
-
---==================================================
--- SETTINGS TAB
---==================================================
 
 local SettingsItem = Create("TextButton", {
-
-    Name = "Setting",
-
     Position = UDim2.fromOffset(8, 70),
-
-    Size = UDim2.new(1, -16, 0, 36),
-
+    Size = UDim2.new(1, -16, 0, 37),
     BackgroundColor3 = Config.Accent,
-
     Text = "",
-
     AutoButtonColor = false,
-
     ZIndex = 4
-
 }, Sidebar)
 
-AddCorner(SettingsItem, 7)
+Corner(SettingsItem, 8)
 
-local SettingsIcon = Create("TextLabel", {
+Label(SettingsItem, "⚙     Setting", 12, Color3.new(1, 1, 1),
+    Enum.Font.GothamSemibold).Position = UDim2.fromOffset(13, 0)
 
-    BackgroundTransparency = 1,
-
-    Position = UDim2.fromOffset(9, 0),
-
-    Size = UDim2.fromOffset(24, 36),
-
-    Text = "⚙",
-
-    TextColor3 = Color3.new(1, 1, 1),
-
-    TextSize = 16,
-
-    Font = Enum.Font.GothamBold,
-
-    ZIndex = 5
-
-}, SettingsItem)
-
-local SettingsText = Create("TextLabel", {
-
-    BackgroundTransparency = 1,
-
-    Position = UDim2.fromOffset(36, 0),
-
-    Size = UDim2.new(1, -40, 1, 0),
-
-    Text = "Setting",
-
-    TextColor3 = Color3.new(1, 1, 1),
-
-    TextSize = 12,
-
-    Font = Enum.Font.GothamSemibold,
-
-    TextXAlignment = Enum.TextXAlignment.Left,
-
-    ZIndex = 5
-
-}, SettingsItem)
-
---==================================================
--- SIDEBAR FOOTER
---==================================================
-
-local Footer = Create("TextLabel", {
-
-    BackgroundTransparency = 1,
-
-    Position = UDim2.new(0, 12, 1, -27),
-
-    Size = UDim2.new(1, -24, 0, 17),
-
-    Text = "v" .. Config.Version,
-
-    TextColor3 = Config.Muted,
-
-    Font = Enum.Font.Gotham,
-
-    TextSize = 9,
-
-    TextXAlignment = Enum.TextXAlignment.Left
-
-}, Sidebar)
+Label(Sidebar, "v2.0", 9, Config.Muted).Position =
+    UDim2.new(0, 13, 1, -27)
 
 --==================================================
 -- CONTENT
 --==================================================
 
 local Content = Create("Frame", {
-
-    Name = "Content",
-
     Position = UDim2.fromOffset(145, 0),
-
     Size = UDim2.new(1, -145, 1, 0),
-
     BackgroundColor3 = Config.Background,
-
     BorderSizePixel = 0
-
 }, Main)
 
 --==================================================
@@ -429,95 +283,86 @@ local Content = Create("Frame", {
 --==================================================
 
 local Topbar = Create("Frame", {
-
-    Name = "Topbar",
-
     Size = UDim2.new(1, 0, 0, 48),
-
-    BackgroundTransparency = 1
-
+    BackgroundTransparency = 1,
+    Active = true
 }, Content)
 
-local PageTitle = Create("TextLabel", {
+local PageTitle = Label(Topbar, "Setting", 15, Config.Text,
+    Enum.Font.GothamBold)
 
-    BackgroundTransparency = 1,
+PageTitle.Position = UDim2.fromOffset(15, 0)
+PageTitle.Size = UDim2.new(1, -130, 1, 0)
 
-    Position = UDim2.fromOffset(15, 0),
+--==================================================
+-- PIN BUTTON CREATOR
+--==================================================
 
-    Size = UDim2.new(1, -85, 1, 0),
+local function CreatePin(parent, position)
+    local button = Create("TextButton", {
+        Size = UDim2.fromOffset(29, 29),
+        Position = position,
+        BackgroundColor3 = Config.Card,
+        Text = "⌖",
+        TextColor3 = Color3.new(1, 1, 1),
+        TextSize = 20,
+        Font = Enum.Font.GothamBold,
+        AutoButtonColor = false,
+        ZIndex = 10
+    }, parent)
 
-    Text = "Setting",
+    Corner(button, 8)
+    Stroke(button, Color3.new(1, 1, 1), 0.15)
 
-    TextColor3 = Config.Text,
+    return button
+end
 
-    Font = Enum.Font.GothamBold,
+--==================================================
+-- WINDOW PIN
+--==================================================
 
-    TextSize = 14,
-
-    TextXAlignment = Enum.TextXAlignment.Left
-
-}, Topbar)
+local WindowPin = CreatePin(
+    Topbar,
+    UDim2.new(1, -77, 0, 9)
+)
 
 --==================================================
 -- MINIMIZE BUTTON
 --==================================================
 
 local MinimizeButton = Create("TextButton", {
-
-    Name = "Minimize",
-
-    Size = UDim2.fromOffset(27, 27),
-
-    Position = UDim2.new(1, -39, 0, 10),
-
+    Size = UDim2.fromOffset(29, 29),
+    Position = UDim2.new(1, -39, 0, 9),
     BackgroundColor3 = Config.Card,
-
     Text = "−",
-
     TextColor3 = Config.Text,
-
     TextSize = 20,
-
     Font = Enum.Font.GothamBold,
-
-    AutoButtonColor = false
-
+    AutoButtonColor = false,
+    ZIndex = 10
 }, Topbar)
 
-AddCorner(MinimizeButton, 7)
+Corner(MinimizeButton, 8)
 
 --==================================================
--- CONTENT SCROLL
+-- SCROLL AREA
 --==================================================
 
 local Scroll = Create("ScrollingFrame", {
-
-    Name = "SettingsScroll",
-
     Position = UDim2.fromOffset(13, 49),
-
     Size = UDim2.new(1, -26, 1, -61),
-
     BackgroundTransparency = 1,
-
     BorderSizePixel = 0,
-
     ScrollBarThickness = 3,
-
     ScrollBarImageColor3 = Config.Accent,
-
-    CanvasSize = UDim2.new(0, 0, 0, 0),
-
-    AutomaticCanvasSize = Enum.AutomaticSize.Y
-
+    CanvasSize = UDim2.new(),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    ScrollingDirection = Enum.ScrollingDirection.Y
 }, Content)
 
-local Layout = Create("UIListLayout", {
-
+Create("UIListLayout", {
     Padding = UDim.new(0, 8),
-
     SortOrder = Enum.SortOrder.LayoutOrder
-
 }, Scroll)
 
 --==================================================
@@ -525,26 +370,16 @@ local Layout = Create("UIListLayout", {
 --==================================================
 
 local function CreateSection(title, order)
-
-    local Section = Create("Frame", {
-
-        Size = UDim2.new(1, -2, 0, 27),
-
+    local section = Create("Frame", {
+        Size = UDim2.new(1, -2, 0, 25),
         BackgroundTransparency = 1,
-
         LayoutOrder = order
-
     }, Scroll)
 
-    CreateLabel(
-        Section,
-        title,
-        10,
-        Config.Muted,
-        Enum.Font.GothamBold
-    )
+    Label(section, title, 10, Config.Muted,
+        Enum.Font.GothamBold)
 
-    return Section
+    return section
 end
 
 --==================================================
@@ -552,435 +387,351 @@ end
 --==================================================
 
 local function CreateRow(title, description, order)
-
     local height = description and 57 or 43
 
-    local Row = Create("Frame", {
-
+    local row = Create("Frame", {
         Size = UDim2.new(1, -2, 0, height),
-
         BackgroundColor3 = Config.Card,
-
         BorderSizePixel = 0,
-
         LayoutOrder = order
-
     }, Scroll)
 
-    AddCorner(Row, 7)
+    Corner(row, 8)
 
-    local Name = Create("TextLabel", {
-
+    local name = Create("TextLabel", {
         BackgroundTransparency = 1,
-
-        Position = UDim2.fromOffset(
-            12,
-            description and 7 or 0
-        ),
-
+        Position = UDim2.fromOffset(12, description and 6 or 0),
         Size = UDim2.new(1, -75, 0, 22),
-
         Text = title,
-
         TextColor3 = Config.Text,
-
         TextSize = 12,
-
         Font = Enum.Font.GothamMedium,
-
         TextXAlignment = Enum.TextXAlignment.Left
-
-    }, Row)
+    }, row)
 
     if description then
-
         Create("TextLabel", {
-
             BackgroundTransparency = 1,
-
             Position = UDim2.fromOffset(12, 29),
-
             Size = UDim2.new(1, -75, 0, 18),
-
             Text = description,
-
             TextColor3 = Config.Muted,
-
             TextSize = 9,
-
             Font = Enum.Font.Gotham,
-
             TextXAlignment = Enum.TextXAlignment.Left
-
-        }, Row)
-
+        }, row)
     end
 
-    Track(Row.MouseEnter:Connect(function()
-
-        Tween(Row, 0.12, {
+    Track(row.MouseEnter:Connect(function()
+        Tween(row, 0.12, {
             BackgroundColor3 = Config.CardHover
         })
-
     end))
 
-    Track(Row.MouseLeave:Connect(function()
-
-        Tween(Row, 0.12, {
+    Track(row.MouseLeave:Connect(function()
+        Tween(row, 0.12, {
             BackgroundColor3 = Config.Card
         })
-
     end))
 
-    return Row
+    return row
 end
 
 --==================================================
--- TOGGLE CREATOR
+-- TOGGLE
 --==================================================
 
-local function CreateToggle(title, description, key, order)
+local function CreateToggle(title, description, key, order, callback)
+    local row = CreateRow(title, description, order)
 
-    local Row = CreateRow(
-        title,
-        description,
-        order
-    )
-
-    local Switch = Create("TextButton", {
-
-        Name = key .. "Switch",
-
-        Size = UDim2.fromOffset(38, 21),
-
-        Position = UDim2.new(1, -49, 0.5, -10),
-
-        BackgroundColor3 = State.Toggles[key]
-            and Config.Accent
-            or Color3.fromRGB(75, 75, 81),
-
+    local switch = Create("TextButton", {
+        Size = UDim2.fromOffset(39, 21),
+        Position = UDim2.new(1, -50, 0.5, -10),
+        BackgroundColor3 = Config.CardHover,
         Text = "",
-
         AutoButtonColor = false
+    }, row)
 
-    }, Row)
+    Corner(switch, 20)
 
-    AddCorner(Switch, 20)
-
-    local Circle = Create("Frame", {
-
+    local circle = Create("Frame", {
         Size = UDim2.fromOffset(15, 15),
-
-        Position = State.Toggles[key]
-            and UDim2.new(1, -18, 0.5, -7)
-            or UDim2.fromOffset(3, 3),
-
+        Position = UDim2.fromOffset(3, 3),
         BackgroundColor3 = Color3.new(1, 1, 1)
+    }, switch)
 
-    }, Switch)
-
-    AddCorner(Circle, 20)
+    Corner(circle, 20)
 
     local function Refresh(animate)
-
         local enabled = State.Toggles[key]
 
-        local background = enabled
-            and Config.Accent
-            or Color3.fromRGB(75, 75, 81)
+        local color = enabled and Config.Accent or
+            Color3.fromRGB(75, 75, 83)
 
-        local position = enabled
-            and UDim2.new(1, -18, 0.5, -7)
-            or UDim2.fromOffset(3, 3)
+        local position = enabled and
+            UDim2.new(1, -18, 0.5, -7) or
+            UDim2.fromOffset(3, 3)
 
         if animate then
-
-            Tween(Switch, 0.2, {
-                BackgroundColor3 = background
+            Tween(switch, 0.18, {
+                BackgroundColor3 = color
             })
 
-            Tween(Circle, 0.2, {
+            Tween(circle, 0.18, {
                 Position = position
             })
-
         else
-
-            Switch.BackgroundColor3 = background
-            Circle.Position = position
-
+            switch.BackgroundColor3 = color
+            circle.Position = position
         end
     end
 
-    Track(Switch.MouseButton1Click:Connect(function()
-
-        State.Toggles[key] = not State.Toggles[key]
-
+    local function Set(value)
+        State.Toggles[key] = value
         Refresh(true)
 
+        if callback then
+            callback(value)
+        end
+    end
+
+    Track(switch.Activated:Connect(function()
+        Set(not State.Toggles[key])
     end))
 
+    Refresh(false)
+
     return {
-
-        Set = function(value)
-
-            State.Toggles[key] = value
-
-            Refresh(true)
-
-        end,
-
+        Set = Set,
         Get = function()
-
             return State.Toggles[key]
-
         end,
-
-        Object = Switch
-
+        Object = switch
     }
 end
 
 --==================================================
--- SLIDER CREATOR
+-- SLIDER
 --==================================================
 
-local function CreateSlider(title, key, order)
-
-    local Row = Create("Frame", {
-
-        Size = UDim2.new(1, -2, 0, 62),
-
+local function CreateSlider(title, key, order, callback)
+    local row = Create("Frame", {
+        Size = UDim2.new(1, -2, 0, 64),
         BackgroundColor3 = Config.Card,
-
         BorderSizePixel = 0,
-
         LayoutOrder = order
-
     }, Scroll)
 
-    AddCorner(Row, 7)
+    Corner(row, 8)
 
-    Create("TextLabel", {
+    local titleLabel = Label(row, title, 12, Config.Text,
+        Enum.Font.GothamMedium)
 
+    titleLabel.Position = UDim2.fromOffset(12, 5)
+    titleLabel.Size = UDim2.new(0.7, 0, 0, 22)
+
+    local valueLabel = Create("TextLabel", {
         BackgroundTransparency = 1,
-
-        Position = UDim2.fromOffset(12, 6),
-
-        Size = UDim2.new(0.7, 0, 0, 20),
-
-        Text = title,
-
-        TextColor3 = Config.Text,
-
-        TextSize = 12,
-
-        Font = Enum.Font.GothamMedium,
-
-        TextXAlignment = Enum.TextXAlignment.Left
-
-    }, Row)
-
-    local Value = Create("TextLabel", {
-
-        BackgroundTransparency = 1,
-
-        Position = UDim2.new(1, -43, 0, 6),
-
-        Size = UDim2.fromOffset(31, 20),
-
+        Position = UDim2.new(1, -44, 0, 5),
+        Size = UDim2.fromOffset(32, 22),
         Text = tostring(State.Values[key]),
-
         TextColor3 = Config.Muted,
-
         TextSize = 11,
-
         Font = Enum.Font.GothamMedium
+    }, row)
 
-    }, Row)
-
-    local TrackBar = Create("TextButton", {
-
-        Position = UDim2.new(0, 12, 0, 39),
-
+    local bar = Create("Frame", {
+        Position = UDim2.new(0, 12, 0, 42),
         Size = UDim2.new(1, -24, 0, 5),
+        BackgroundColor3 = Color3.fromRGB(65, 65, 75),
+        Active = true
+    }, row)
 
-        BackgroundColor3 = Color3.fromRGB(64, 64, 70),
+    Corner(bar, 5)
 
-        Text = "",
-
-        AutoButtonColor = false
-
-    }, Row)
-
-    AddCorner(TrackBar, 5)
-
-    local percent = State.Values[key] / 100
-
-    local Fill = Create("Frame", {
-
-        Size = UDim2.new(percent, 0, 1, 0),
-
+    local fill = Create("Frame", {
+        Size = UDim2.new(State.Values[key] / 100, 0, 1, 0),
         BackgroundColor3 = Config.Accent
+    }, bar)
 
-    }, TrackBar)
+    Corner(fill, 5)
 
-    AddCorner(Fill, 5)
-
-    local Knob = Create("Frame", {
-
+    local knob = Create("Frame", {
         Size = UDim2.fromOffset(13, 13),
+        Position = UDim2.new(State.Values[key] / 100, -6, 0.5, -6),
+        BackgroundColor3 = Color3.new(1, 1, 1),
+        Active = false
+    }, bar)
 
-        Position = UDim2.new(percent, -6, 0.5, -6),
-
-        BackgroundColor3 = Color3.new(1, 1, 1)
-
-    }, TrackBar)
-
-    AddCorner(Knob, 20)
+    Corner(knob, 20)
 
     local dragging = false
+    local activeInput = nil
 
-    local function SetValue(x)
+    local function SetValue(value)
+        value = math.clamp(math.floor(value + 0.5), 0, 100)
 
-        local width = TrackBar.AbsoluteSize.X
+        State.Values[key] = value
+
+        local percent = value / 100
+
+        valueLabel.Text = tostring(value)
+        fill.Size = UDim2.new(percent, 0, 1, 0)
+        knob.Position = UDim2.new(percent, -6, 0.5, -6)
+
+        if callback then
+            callback(value)
+        end
+    end
+
+    local function UpdateFromX(x)
+        local width = bar.AbsoluteSize.X
 
         if width <= 0 then
             return
         end
 
-        local relative = x - TrackBar.AbsolutePosition.X
-
-        local value = math.clamp(
-            relative / width,
+        local percent = math.clamp(
+            (x - bar.AbsolutePosition.X) / width,
             0,
             1
         )
 
-        local number = math.floor(value * 100 + 0.5)
-
-        State.Values[key] = number
-
-        Value.Text = tostring(number)
-
-        Fill.Size = UDim2.new(value, 0, 1, 0)
-
-        Knob.Position = UDim2.new(
-            value,
-            -6,
-            0.5,
-            -6
-        )
-
+        SetValue(percent * 100)
     end
 
-    Track(TrackBar.InputBegan:Connect(function(input)
-
+    Track(bar.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
 
             dragging = true
+            activeInput = input
 
-            SetValue(input.Position.X)
-
+            UpdateFromX(input.Position.X)
         end
-
     end))
 
     Track(UserInputService.InputChanged:Connect(function(input)
-
         if not dragging then
             return
         end
 
-        if input.UserInputType == Enum.UserInputType.MouseMovement
-        or input.UserInputType == Enum.UserInputType.Touch then
+        if activeInput and activeInput.UserInputType ==
+            Enum.UserInputType.Touch then
 
-            SetValue(input.Position.X)
+            if input == activeInput then
+                UpdateFromX(input.Position.X)
+            end
 
+        elseif input.UserInputType ==
+            Enum.UserInputType.MouseMovement then
+
+            UpdateFromX(input.Position.X)
         end
-
     end))
 
     Track(UserInputService.InputEnded:Connect(function(input)
-
-        if input.UserInputType == Enum.UserInputType.MouseButton1
-        or input.UserInputType == Enum.UserInputType.Touch then
+        if input == activeInput
+        or input.UserInputType == Enum.UserInputType.MouseButton1 then
 
             dragging = false
-
+            activeInput = nil
         end
-
     end))
 
     return {
-
         Get = function()
             return State.Values[key]
         end,
 
-        Set = function(number)
-            SetValue(
-                TrackBar.AbsolutePosition.X
-                + TrackBar.AbsoluteSize.X
-                * math.clamp(number, 0, 100) / 100
-            )
-        end
-
+        Set = Set
     }
-
 end
 
 --==================================================
--- SETTINGS PAGE
+-- SETTINGS
 --==================================================
 
 CreateSection("GENERAL", 1)
 
 local InterfaceToggle = CreateToggle(
     "Interface",
-    "Enable the custom interface",
+    "Enable or disable the settings controls",
     "Interface",
-    2
+    2,
+    function(enabled)
+        Scroll.Visible = enabled
+        PageTitle.Text = enabled and "Setting" or "Interface disabled"
+        Notify(enabled and "Interface enabled" or "Interface disabled")
+    end
 )
 
 local AnimationToggle = CreateToggle(
     "Animations",
     "Enable interface transitions",
     "Animations",
-    3
+    3,
+    function(enabled)
+        Config.Animations = enabled
+        Notify(enabled and "Animations enabled" or "Animations disabled")
+    end
 )
 
-local SoundToggle = CreateToggle(
+CreateToggle(
     "Interface sounds",
-    "Interface sound effects",
+    "Sound effects setting",
     "Sounds",
-    4
+    4,
+    function(enabled)
+        Notify(enabled and "Sounds enabled" or "Sounds disabled")
+    end
 )
 
 CreateSection("APPEARANCE", 5)
 
-local CompactToggle = CreateToggle(
+CreateToggle(
     "Compact mode",
-    "Compact interface appearance",
+    "Use a more compact settings layout",
     "Compact",
-    6
+    6,
+    function(enabled)
+        for _, child in ipairs(Scroll:GetChildren()) do
+            if child:IsA("Frame") and child:FindFirstChildOfClass("UICorner") then
+                if child:FindFirstChildWhichIsA("TextButton") then
+                    child.Size = UDim2.new(1, -2, 0, enabled and 47 or 57)
+                end
+            end
+        end
+
+        Notify(enabled and "Compact mode enabled" or "Compact mode disabled")
+    end
 )
 
 local TransparencySlider = CreateSlider(
     "Transparency",
     "Transparency",
-    7
+    7,
+    function(value)
+        local transparency = value / 100
+
+        Main.BackgroundTransparency = transparency * 0.45
+        Content.BackgroundTransparency = transparency * 0.45
+        Sidebar.BackgroundTransparency = transparency * 0.45
+    end
 )
 
 local SpeedSlider = CreateSlider(
     "Animation speed",
     "AnimationSpeed",
-    8
+    8,
+    function(value)
+        Config.AnimationSpeed = math.max(value, 10)
+    end
 )
 
 CreateSection("SYSTEM", 9)
 
-local NotificationsToggle = CreateToggle(
+CreateToggle(
     "Notifications",
     "Display interface notifications",
     "Notifications",
@@ -988,301 +739,170 @@ local NotificationsToggle = CreateToggle(
 )
 
 --==================================================
--- FLOATING RESTORE BUTTON
+-- FLOATING BUTTON PANEL
 --==================================================
 
-local RestoreButton = Create("TextButton", {
-
-    Name = "ArtRestore",
-
-    Size = UDim2.fromOffset(48, 48),
-
-    Position = UDim2.new(
-        1,
-        -75,
-        0.5,
-        -24
-    ),
-
+local Floating = Create("Frame", {
+    Name = "ArtFloating",
+    Size = UDim2.fromOffset(116, 46),
+    Position = UDim2.new(1, -135, 0.5, -23),
     BackgroundColor3 = Config.Background,
-
-    Text = "A",
-
-    TextColor3 = Color3.new(1, 1, 1),
-
-    TextSize = 19,
-
-    Font = Enum.Font.GothamBold,
-
+    BackgroundTransparency = 0,
     Visible = false,
-
-    BackgroundTransparency = 1,
-
-    TextTransparency = 1,
-
-    AutoButtonColor = false,
-
-    ZIndex = 10
-
+    Active = true,
+    ZIndex = 20
 }, Screen)
 
-AddCorner(RestoreButton, 15)
-AddStroke(RestoreButton, Config.Accent, 0.2)
+Corner(Floating, 12)
+Stroke(Floating, Config.Border, 0.1)
+
+local OpenButton = Create("TextButton", {
+    Position = UDim2.fromOffset(5, 5),
+    Size = UDim2.fromOffset(67, 36),
+    BackgroundColor3 = Config.Card,
+    Text = "Art",
+    TextColor3 = Config.Text,
+    TextSize = 15,
+    Font = Enum.Font.GothamBold,
+    AutoButtonColor = false,
+    ZIndex = 21
+}, Floating)
+
+Corner(OpenButton, 9)
+
+local ButtonPin = CreatePin(
+    Floating,
+    UDim2.new(1, -39, 0, 8)
+)
+
+ButtonPin.Size = UDim2.fromOffset(29, 30)
+ButtonPin.ZIndex = 22
 
 --==================================================
--- DRAG SYSTEM
+-- DRAG SYSTEM - TOUCH AND MOUSE
 --==================================================
 
-local function MakeDraggable(object, handle)
-
+local function MakeDraggable(object, handle, isPinned)
     local dragging = false
+    local activeInput = nil
 
     local dragStart = nil
     local startPosition = nil
 
     Track(handle.InputBegan:Connect(function(input)
+        if isPinned() then
+            return
+        end
 
         if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
 
             dragging = true
+            activeInput = input
 
             dragStart = input.Position
-
             startPosition = object.Position
 
+            if input.UserInputType == Enum.UserInputType.Touch then
+                Track(input.Changed:Connect(function()
+                    if input.UserInputState == Enum.UserInputState.End then
+                        dragging = false
+                        activeInput = nil
+                    end
+                end))
+            end
         end
-
     end))
 
     Track(UserInputService.InputChanged:Connect(function(input)
-
         if not dragging then
             return
         end
 
-        if input.UserInputType ~= Enum.UserInputType.MouseMovement
-        and input.UserInputType ~= Enum.UserInputType.Touch then
+        if activeInput and activeInput.UserInputType ==
+            Enum.UserInputType.Touch then
+
+            if input ~= activeInput then
+                return
+            end
+
+        elseif input.UserInputType ~= Enum.UserInputType.MouseMovement then
             return
         end
 
         local delta = input.Position - dragStart
 
         object.Position = UDim2.new(
-
             startPosition.X.Scale,
             startPosition.X.Offset + delta.X,
-
             startPosition.Y.Scale,
             startPosition.Y.Offset + delta.Y
-
         )
-
     end))
 
     Track(UserInputService.InputEnded:Connect(function(input)
-
-        if input.UserInputType == Enum.UserInputType.MouseButton1
-        or input.UserInputType == Enum.UserInputType.Touch then
+        if input == activeInput
+        or input.UserInputType == Enum.UserInputType.MouseButton1 then
 
             dragging = false
-
+            activeInput = nil
         end
-
     end))
-
 end
 
-MakeDraggable(Main, Topbar)
-MakeDraggable(RestoreButton, RestoreButton)
+-- Use the title area as the window drag handle.
+MakeDraggable(Main, PageTitle, function()
+    return State.WindowPinned
+end)
+
+-- The floating panel can be dragged from its background.
+MakeDraggable(Floating, Floating, function()
+    return State.ButtonPinned
+end)
 
 --==================================================
--- MINIMIZE ANIMATION
+-- PIN EVENTS
 --==================================================
 
-local function Minimize()
+local function RefreshPin(button, pinned)
+    Tween(button, 0.15, {
+        BackgroundColor3 = pinned and Config.Accent or Config.Card,
+        TextColor3 = Color3.new(1, 1, 1)
+    })
 
-    if State.Animating or not State.Open then
-        return
+    local outline = button:FindFirstChildOfClass("UIStroke")
+
+    if outline then
+        outline.Color = Color3.new(1, 1, 1)
+        outline.Transparency = pinned and 0 or 0.15
     end
-
-    State.Animating = true
-    State.Open = false
-
-    local center = Main.AbsolutePosition
-        + Main.AbsoluteSize / 2
-
-    local target = UDim2.fromOffset(
-        center.X - 24,
-        center.Y - 24
-    )
-
-    local duration = Config.MinimizeTime
-
-    -- Main window shrinks toward its center.
-
-    local shrink = Tween(Main, duration, {
-
-        Size = UDim2.fromOffset(48, 48),
-
-        Position = target,
-
-        GroupTransparency = 1
-
-    }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-
-    if shrink then
-        shrink.Completed:Wait()
-    else
-        task.wait(0.05)
-    end
-
-    Main.Visible = false
-
-    -- Restore button appears at the same location.
-
-    RestoreButton.Position = target
-
-    RestoreButton.Size = UDim2.fromOffset(20, 20)
-
-    RestoreButton.Visible = true
-
-    Tween(RestoreButton, 0.22, {
-
-        Size = UDim2.fromOffset(48, 48),
-
-        BackgroundTransparency = 0,
-
-        TextTransparency = 0
-
-    }, Enum.EasingStyle.Back)
-
-    task.wait(0.23)
-
-    State.Animating = false
-
 end
 
---==================================================
--- RESTORE ANIMATION
---==================================================
+Track(WindowPin.Activated:Connect(function()
+    State.WindowPinned = not State.WindowPinned
 
-local function Restore()
+    RefreshPin(WindowPin, State.WindowPinned)
 
-    if State.Animating or State.Open then
-        return
-    end
+    Notify(State.WindowPinned and
+        "Window position locked" or
+        "Window position unlocked")
+end))
 
-    State.Animating = true
-    State.Open = true
+Track(ButtonPin.Activated:Connect(function()
+    State.ButtonPinned = not State.ButtonPinned
 
-    local duration = Config.RestoreTime
+    RefreshPin(ButtonPin, State.ButtonPinned)
 
-    local currentPosition = RestoreButton.Position
-
-    -- Floating button disappears.
-
-    local shrink = Tween(RestoreButton, 0.18, {
-
-        Size = UDim2.fromOffset(20, 20),
-
-        BackgroundTransparency = 1,
-
-        TextTransparency = 1
-
-    }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-
-    if shrink then
-        shrink.Completed:Wait()
-    else
-        task.wait(0.05)
-    end
-
-    RestoreButton.Visible = false
-
-    -- Main window appears at the saved position.
-
-    Main.Position = UDim2.new(
-        currentPosition.X.Scale,
-        currentPosition.X.Offset - Config.Width / 2 + 24,
-        currentPosition.Y.Scale,
-        currentPosition.Y.Offset - Config.Height / 2 + 24
-    )
-
-    Main.Size = UDim2.fromOffset(48, 48)
-
-    Main.GroupTransparency = 1
-
-    Main.Visible = true
-
-    local expand = Tween(Main, duration, {
-
-        Size = OriginalSize,
-
-        GroupTransparency = 0
-
-    }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-
-    if expand then
-        expand.Completed:Wait()
-    else
-        task.wait(0.05)
-    end
-
-    State.Animating = false
-
-end
-
---==================================================
--- BUTTON EVENTS
---==================================================
-
-Track(MinimizeButton.MouseButton1Click:Connect(Minimize))
-
-Track(RestoreButton.MouseButton1Click:Connect(Restore))
-
---==================================================
--- HOVER EFFECTS
---==================================================
-
-local function AddHover(button, normal, highlighted)
-
-    Track(button.MouseEnter:Connect(function()
-
-        Tween(button, 0.15, {
-            BackgroundColor3 = highlighted
-        })
-
-    end))
-
-    Track(button.MouseLeave:Connect(function()
-
-        Tween(button, 0.15, {
-            BackgroundColor3 = normal
-        })
-
-    end))
-
-end
-
-AddHover(
-    MinimizeButton,
-    Config.Card,
-    Config.CardHover
-)
-
-AddHover(
-    RestoreButton,
-    Config.Background,
-    Config.CardHover
-)
+    Notify(State.ButtonPinned and
+        "Button position locked" or
+        "Button position unlocked")
+end))
 
 --==================================================
 -- RESPONSIVE SCALE
 --==================================================
 
 local function UpdateScale()
-
     local camera = workspace.CurrentCamera
 
     if not camera then
@@ -1293,27 +913,14 @@ local function UpdateScale()
 
     local scale = math.clamp(
         math.min(
-            viewport.X / Config.Width,
-            viewport.Y / Config.Height
+            (viewport.X - 20) / Config.Width,
+            (viewport.Y - 30) / Config.Height
         ),
-        0.65,
+        0.55,
         1
     )
 
-    local uiScale = Main:FindFirstChildOfClass("UIScale")
-
-    if not uiScale then
-
-        uiScale = Create("UIScale", {
-            Scale = scale
-        }, Main)
-
-    else
-
-        uiScale.Scale = scale
-
-    end
-
+    MainScale.Scale = scale
 end
 
 UpdateScale()
@@ -1321,7 +928,6 @@ UpdateScale()
 local cameraConnection
 
 local function ConnectCamera()
-
     if cameraConnection then
         cameraConnection:Disconnect()
     end
@@ -1329,90 +935,178 @@ local function ConnectCamera()
     local camera = workspace.CurrentCamera
 
     if camera then
-
         cameraConnection = camera:GetPropertyChangedSignal(
             "ViewportSize"
         ):Connect(UpdateScale)
-
     end
-
 end
 
 ConnectCamera()
 
-Track(workspace:GetPropertyChangedSignal(
-    "CurrentCamera"
-):Connect(function()
-
+Track(workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
     ConnectCamera()
     UpdateScale()
-
 end))
 
 --==================================================
--- INTERFACE TOGGLE
+-- MINIMIZE
 --==================================================
 
-Track(InterfaceToggle.Object.MouseButton1Click:Connect(function()
-
-    if not State.Toggles.Interface then
-
-        Main.Visible = true
-
-    else
-
-        Main.Visible = false
-
-    end
-
-end))
-
---==================================================
--- ANIMATION SPEED
---==================================================
-
-local function UpdateAnimationSpeed()
-
-    Config.AnimationSpeed = State.Values.AnimationSpeed
-
-end
-
-UpdateAnimationSpeed()
-
---==================================================
--- INITIAL APPEARANCE
---==================================================
-
-Main.Size = UDim2.fromOffset(560, 365)
-
-Main.GroupTransparency = 1
-
-Tween(Main, 0.4, {
-
-    Size = OriginalSize,
-
-    GroupTransparency = 0
-
-}, Enum.EasingStyle.Back)
-
---==================================================
--- CLEANUP FUNCTION
---==================================================
-
-local function DestroyArt()
-
-    if State.Destroyed then
+local function Minimize()
+    if State.Animating or not State.Open then
         return
     end
 
-    State.Destroyed = true
+    State.Animating = true
 
+    SavedWindowPosition = Main.Position
+    SavedWindowSize = Main.Size
+
+    local center = Main.AbsolutePosition + Main.AbsoluteSize / 2
+
+    local target = UDim2.fromOffset(
+        center.X - 58,
+        center.Y - 23
+    )
+
+    local animation = Tween(Main, 0.25, {
+        Size = UDim2.fromOffset(116, 46),
+        Position = target,
+        GroupTransparency = 1
+    }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+
+    if animation then
+        animation.Completed:Wait()
+    end
+
+    Main.Visible = false
+
+    Floating.Position = target
+    Floating.Size = UDim2.fromOffset(116, 46)
+    Floating.Visible = true
+
+    Floating.BackgroundTransparency = 1
+
+    for _, child in ipairs(Floating:GetChildren()) do
+        if child:IsA("TextButton") then
+            child.BackgroundTransparency = 1
+            child.TextTransparency = 1
+        end
+    end
+
+    Tween(Floating, 0.2, {
+        BackgroundTransparency = 0
+    })
+
+    for _, child in ipairs(Floating:GetChildren()) do
+        if child:IsA("TextButton") then
+            Tween(child, 0.2, {
+                BackgroundTransparency = 0,
+                TextTransparency = 0
+            })
+        end
+    end
+
+    State.Open = false
+    State.Animating = false
+end
+
+--==================================================
+-- RESTORE
+--==================================================
+
+local function Restore()
+    if State.Animating or State.Open then
+        return
+    end
+
+    State.Animating = true
+
+    local targetPosition = Floating.Position
+
+    local animation = Tween(Floating, 0.15, {
+        BackgroundTransparency = 1
+    }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+
+    if animation then
+        animation.Completed:Wait()
+    end
+
+    Floating.Visible = false
+
+    -- Restore exact saved position.
+    Main.Position = SavedWindowPosition
+    Main.Size = UDim2.fromOffset(48, 48)
+    Main.GroupTransparency = 1
+    Main.Visible = true
+
+    local expand = Tween(Main, 0.35, {
+        Size = SavedWindowSize,
+        GroupTransparency = 0
+    }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+
+    if expand then
+        expand.Completed:Wait()
+    end
+
+    State.Open = true
+    State.Animating = false
+end
+
+--==================================================
+-- BUTTON EVENTS
+--==================================================
+
+Track(MinimizeButton.Activated:Connect(Minimize))
+Track(OpenButton.Activated:Connect(Restore))
+
+Track(SettingsItem.Activated:Connect(function()
+    Scroll.Visible = true
+    PageTitle.Text = "Setting"
+end))
+
+--==================================================
+-- HOVER EFFECTS
+--==================================================
+
+local function AddHover(button, normal, highlighted)
+    Track(button.MouseEnter:Connect(function()
+        Tween(button, 0.12, {
+            BackgroundColor3 = highlighted
+        })
+    end))
+
+    Track(button.MouseLeave:Connect(function()
+        Tween(button, 0.12, {
+            BackgroundColor3 = normal
+        })
+    end))
+end
+
+AddHover(MinimizeButton, Config.Card, Config.CardHover)
+AddHover(OpenButton, Config.Card, Config.CardHover)
+
+--==================================================
+-- INITIAL ANIMATION
+--==================================================
+
+Main.Size = UDim2.fromOffset(48, 48)
+Main.GroupTransparency = 1
+
+Tween(Main, 0.4, {
+    Size = UDim2.fromOffset(Config.Width, Config.Height),
+    GroupTransparency = 0
+}, Enum.EasingStyle.Back)
+
+--==================================================
+-- CLEANUP
+--==================================================
+
+local function DestroyArt()
     for _, connection in ipairs(Connections) do
-
         if connection.Connected then
             connection:Disconnect()
         end
-
     end
 
     if cameraConnection then
@@ -1420,16 +1114,15 @@ local function DestroyArt()
     end
 
     Screen:Destroy()
-
 end
 
 --==================================================
--- FINAL
+-- READY
 --==================================================
 
 print("--------------------------------")
 print(" ART INTERFACE")
-print(" Version: " .. Config.Version)
-print(" Tab: Setting")
+print(" Version: 2.0")
+print(" Mobile support: Enabled")
 print(" Status: Loaded")
 print("--------------------------------")
